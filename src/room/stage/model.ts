@@ -5,13 +5,13 @@
 // - 透ける材質を持つ部品は、光る部品。ふたの、その真上が光る。
 // - 写す広さと高さは、形の大きさから決める。
 
-import { Box3, BufferGeometry, Color, Group, type Material, Mesh, MeshStandardMaterial, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
+import { Box3, BufferGeometry, CircleGeometry, Color, Group, type Material, Mesh, MeshStandardMaterial, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Actor, type View } from './actor';
 import type { Size } from './box';
 import { readShape } from './file';
-import { ghost, plastic, real, veil } from './materials';
+import { ghost, type Look, type Plain, plastic, real, veil } from './materials';
 import { clamp, Spring } from './spring';
 
 /** ひらいた時に離れる高さ（ふたの高さの何倍か） */
@@ -85,8 +85,12 @@ function viewOf(size: Vector3, lidTop: number, outerTop: number, rise: number): 
 }
 
 const SKIN = 'diffuseColor.rgb = vec3(.90, .90, .905) * uTone;';
+const skinOf = (tone: Color): Color => new Color(0.9, 0.9, 0.905).multiply(tone);
 /** ふたの上に出ている物は、白い入れ物には黒、黒い入れ物には少し明るい黒 */
 const OUTER = 'diffuseColor.rgb = mix(vec3(.075), vec3(.022, .0225, .025), step(.5, uTone.r));';
+const outerOf = (tone: Color): Color => (tone.r < 0.5 ? new Color(0.075, 0.075, 0.075) : new Color(0.022, 0.0225, 0.025));
+/** 光の芯の半径（mm） */
+const CORE = 1.7;
 /** n は夜の深さ。暗いと、光が遠くまで見える */
 const LIGHT = `varying vec2 u; uniform float k, n; uniform vec3 c;
   void main() {
@@ -160,8 +164,9 @@ export class Model extends Actor {
     const { uniforms } = this;
     uniforms.uTone = { value: this.tone };
     const head = 'uniform vec3 uTone;';
-    const skin = real(plastic(0xffffff, { roughness: 0.36, clearcoat: 0.35 }), uniforms, { head, paint: SKIN });
-    const cap = real(plastic(0xffffff, { roughness: 0.42, clearcoat: 0.25 }), uniforms, { head, paint: OUTER });
+    const plain = (colorOf: (tone: Color) => Color): Plain => (geometry) => [[geometry, { color: colorOf(this.tone) }]];
+    const skin = real(plastic(0xffffff, { roughness: 0.36, clearcoat: 0.35 }), uniforms, { head, paint: SKIN, plain: plain(skinOf) });
+    const cap = real(plastic(0xffffff, { roughness: 0.42, clearcoat: 0.25 }), uniforms, { head, paint: OUTER, plain: plain(outerOf) });
     const dark = real(plastic(0x0b0c0e, { roughness: 0.5 }), uniforms);
     const own = new Map<Material, Material>();
     const inside = ({ material }: Piece): Material => {
@@ -197,6 +202,10 @@ export class Model extends Actor {
       );
       light.position.set(x, lidTop + 0.05, z);
       light.userData.noShadow = true;
+      light.material.userData.plain = (): [BufferGeometry, Partial<Look>][] => {
+        const tint = light.material.uniforms.c.value as Color;
+        return [[new CircleGeometry(CORE / LIGHT_SIZE, 32).rotateX(-Math.PI / 2), { color: tint, emissive: tint }]];
+      };
       light.renderOrder = 6;
       this.lid.add(light);
       this.shine(this.lid, light.position, UP, light.material.uniforms.c.value as Color, GLARE_SIZE, () => this.lamp.x);

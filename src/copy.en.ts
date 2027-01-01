@@ -286,6 +286,7 @@ export const copyEn: Copy = {
       send: 'Send',
       lid: 'Open the lid',
       life: { label: 'Actual size', screen: 'About its actual size.', card: 'Next to a bank card.' },
+      atHome: 'See it in your room',
       missing: { title: 'Not found.', body: 'It’s gone, or it isn’t yours.', back: 'Go to your things', find: 'Go to Discover' },
     },
     mine: {
@@ -381,6 +382,7 @@ export const copyEn: Copy = {
       ai: 'Connected AI',
       coming: 'Coming',
       here: 'This device',
+      lamp: { label: 'Room light', on: 'On', auto: 'Match this device', off: 'Off' },
       sound: 'Sound',
       touch: 'Vibration',
       language: 'Language',

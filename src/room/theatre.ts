@@ -8,6 +8,7 @@ import { Box } from './stage/box';
 import { Card, CARD } from './stage/card';
 import { clamp, Spring } from './stage/spring';
 import { Stage } from './stage/stage';
+import { isDark, onLamp } from './lamp';
 import { pixelsPerMm } from './life';
 import { isOrdered, type Reply, type Shape, type Thing } from './thing';
 
@@ -23,6 +24,8 @@ const FAR = 330;
 const LID_OPENS = 22;
 /** 比べるカードとの間（mm） */
 const CARD_GAP = 16;
+/** 部屋の明かりを消した時の、夜の深さ。物の上の、小さい明かりは残る（全部を消すと 1） */
+const DUSK = 0.55;
 
 /** 向きの差を、近い方の回り方に直す（-180〜180 度） */
 const near = (turn: number): number => turn - Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
@@ -106,6 +109,10 @@ export class Theatre implements Side {
   private pinch: { gap: number; near: number } | null = null;
   private glanceOff = 0;
 
+  /** この部屋だけ、全部の明かりを消しているか */
+  private out = false;
+  private readonly leaveLamp: () => void;
+
   constructor(room: Room, canvas: HTMLCanvasElement, place: HTMLElement) {
     this.room = room;
     this.canvas = canvas;
@@ -119,6 +126,11 @@ export class Theatre implements Side {
     canvas.addEventListener('pointercancel', this.up);
     canvas.addEventListener('wheel', this.wheel, { passive: false });
     room.theatre = this;
+    this.light(true);
+    this.leaveLamp = onLamp(() => {
+      this.light();
+      this.repaint();
+    });
     void this.stage.warm(this.blob).catch(() => undefined);
     void this.stage.warm(this.box).catch(() => undefined);
     room.restage();
@@ -132,6 +144,7 @@ export class Theatre implements Side {
     canvas.removeEventListener('pointercancel', this.up);
     canvas.removeEventListener('wheel', this.wheel);
     if (this.room.theatre === this) this.room.theatre = null;
+    this.leaveLamp();
     this.stage.dispose();
   }
 
@@ -192,12 +205,19 @@ export class Theatre implements Side {
     this.spot = { cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2, s: Math.max(1, Math.min(rect.width, rect.height)) };
   }
 
+  /** 部屋で、写し方を決める役者。形が見えてくるまでは、しずくに合わせる（小さい物の時に、しずくが画面からはみ出さないように） */
+  private lead(): Actor | null {
+    const { stage, blob, box, thing } = this;
+    if (stage.actors.has(box)) return box;
+    if (stage.actors.has(blob) && blob.fade.to > 0) return blob;
+    return thing && this.actorOf(thing);
+  }
+
   /** 今の姿が、ちょうど入るように写す */
   private look(jump = false): void {
     if (this.flying) return;
     if (this.view === 'room') {
-      const actor = this.thing && this.actorOf(this.thing);
-      const lead = this.stage.actors.has(this.box) ? this.box : actor;
+      const lead = this.lead();
       if (!lead) return;
       const { el: low, span, at } = lead.framing();
       // 寝ているカードは、少し上から見る
@@ -240,7 +260,14 @@ export class Theatre implements Side {
   }
 
   night(on: boolean): void {
-    this.stage.night.set(on ? 1 : 0);
+    this.out = on;
+    this.light();
+  }
+
+  /** 明かりの、今の暗さに合わせる */
+  private light(jump = false): void {
+    this.stage.still = isDark() ? DUSK : 0;
+    this.stage.night.set(this.out ? 1 : this.stage.still, jump);
   }
 
   private after(left: number, run: () => void): void {
@@ -279,7 +306,7 @@ export class Theatre implements Side {
     this.scale = 0;
     this.beside.set(0, true);
     this.stage.remove(this.card);
-    this.stage.night.set(0);
+    this.night(false);
     for (const actor of this.stage.actors) {
       actor.group.visible = true;
       actor.group.position.x = 0;
@@ -608,7 +635,7 @@ export class Theatre implements Side {
       picture = this.stage.snap(this.box, pixels);
     } else {
       this.still(thing, actor);
-      actor.night = 0;
+      actor.night = this.stage.still;
       actor.update(0.001, this.stage.time);
       picture = this.stage.snap(actor, pixels, thing.phase === 'here' ? 1 : 0.5);
     }
@@ -624,9 +651,11 @@ export class Theatre implements Side {
     yaw.x = actor.view.yaw;
     open.x = 0;
     open.to = 0;
-    actor.night = 0;
-    actor.update(0.001, this.stage.time);
-    copyTo(canvas, this.stage.snap(actor, sharpness(canvas)));
+    actor.night = this.stage.still;
+    actor.photo(() => {
+      actor.update(0.001, this.stage.time);
+      copyTo(canvas, this.stage.snap(actor, sharpness(canvas)));
+    });
     [yaw.x, open.x, open.to] = kept;
     this.stage.dirty = true;
   }

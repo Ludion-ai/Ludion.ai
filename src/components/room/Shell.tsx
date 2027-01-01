@@ -17,6 +17,7 @@ import { Tabs } from './Tabs';
 import { titleUnder } from './title';
 import { Top } from './Top';
 import { useKit } from './useKit';
+import { useLight } from './useLight';
 import { useScreen } from './useRoom';
 import { useVisualKeys } from './useVisualKeys';
 import { viewOf } from './views';
@@ -52,6 +53,7 @@ export function RoomShell() {
   useKit();
   useTitle(pathname);
   useVisualKeys(root);
+  useLight(night);
   useIsomorphicLayoutEffect(() => {
     room.home = home;
     room.navigate = (path, replace = false) => void navigate(path, { replace });
@@ -74,7 +76,7 @@ export function RoomShell() {
   }, [view]);
 
   return (
-    <div ref={root} className="room" data-view={view} data-phase={view === 'room' ? (phase ?? undefined) : undefined} data-night={night ? '' : undefined} data-act={act ? [act.ruler && 'ruler', act.key && 'key'].filter(Boolean).join(' ') : undefined}>
+    <div ref={root} className="room" data-view={view} data-phase={view === 'room' ? (phase ?? undefined) : undefined} data-act={act ? [act.ruler && 'ruler', act.key && 'key'].filter(Boolean).join(' ') : undefined}>
       <StageHost />
       <Top view={view} />
       <main>

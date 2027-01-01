@@ -94,7 +94,7 @@ test('はじめから終わりまで：言う、足りない所を決める、�
   await page.getByRole('button', { name: text.place.lid }).press('Enter');
 
   // 手元に来た物に、話しかける。部屋が夜になり、言い直すと朝に戻る
-  const night = page.locator('.room[data-night]');
+  const night = page.locator('html[data-night]');
   await say(page, '夜にして');
   await expect(night).toBeAttached();
   await say(page, '朝にして');

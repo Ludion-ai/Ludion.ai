@@ -110,8 +110,14 @@ function headTags({ title, description, image, path }: PageHead, locale: Locale)
   return tags.join('');
 }
 
-/** 中の画面では、ページを読み直して移る時も、にじんで替わる（View Transitions。効かないブラウザでは何も起きない）。動きを減らす設定では頼まない。 */
-const INSIDE_HEAD = '<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>';
+/**
+ * 中の画面だけの頭。
+ * - ページを読み直して移る時も、にじんで替わる（View Transitions。効かないブラウザでは何も起きない）。動きを減らす設定では頼まない
+ * - 部屋の明かりを消している人には、はじめの1枚から暗く描く。この端末だけの選びなので、ブラウザの側で読む（src/room/lamp.ts の isDark と同じ）
+ */
+const INSIDE_HEAD =
+  '<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>' +
+  "<script>try{var l=localStorage.getItem('ld-lamp');if(l==='off'||l==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.setAttribute('data-night','')}catch(e){}</script>";
 /** 中の画面は、切り欠きと角の丸い所まで使う（よけるのは room.css の --above と --below） */
 const VIEWPORT = 'width=device-width, initial-scale=1';
 const INSIDE_VIEWPORT = `${VIEWPORT}, viewport-fit=cover`;

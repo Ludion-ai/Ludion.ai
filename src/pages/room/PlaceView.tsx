@@ -1,5 +1,6 @@
 import { useLocation } from 'react-router';
 import { Act } from '../../components/room/Act';
+import { AtHome, opensAr } from '../../components/room/AtHome';
 import { Icon } from '../../components/room/icons';
 import { Swap } from '../../components/room/Swap';
 import { useScreen } from '../../components/room/useRoom';
@@ -68,6 +69,7 @@ export function PlaceView() {
           <Icon name="size" />
         </button>
       )}
+      {life && thing && opensAr() && <AtHome key={`${thing.path}:${thing.tone}:${thing.value}`} thing={thing} />}
       <Act key={`${thing?.path}:${phase}`} act={act} />
     </section>
   );

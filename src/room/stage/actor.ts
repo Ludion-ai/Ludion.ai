@@ -100,6 +100,7 @@ export abstract class Actor {
       uTime: { value: 0 },
       uScan: { value: -99 },
       uBand: { value: clamp(this.view.top * 0.16, 1.6, 7) },
+      uNight: { value: 0 },
     };
     this.yaw = new Spring(this.view.yaw, 90, 17);
     this.group.add(this.body);
@@ -128,6 +129,10 @@ export abstract class Actor {
   /** 指が触れた。その物の中で受けたら true。中の部品に触ったら、その記号 */
   touch(_object: Object3D, _point: Vector3): boolean | string {
     return false;
+  }
+  /** 絵に撮る。動きの途中の顔（まばたきなど）が写る物は、ここで整えてから撮り、後で戻す */
+  photo(shoot: () => void): void {
+    shoot();
   }
   /** 途中の動きを、全部やめる */
   protected still(): void {}
@@ -239,6 +244,7 @@ export abstract class Actor {
     }
     const { uniforms, sweep } = this;
     uniforms.uTime.value = this.time;
+    uniforms.uNight.value = this.night;
     if (sweep) {
       sweep.time += dt / sweep.length;
       const u = Math.min(1, sweep.time);

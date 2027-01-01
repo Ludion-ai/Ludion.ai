@@ -1,0 +1,85 @@
+// サイトの Worker。Hono の API と、Vite で作った静的アセット。
+// 開発は @cloudflare/vite-plugin（npm run dev）。D1 と R2 は手元の .wrangler/state に置く。
+// 本番へは npm run deploy（ビルド → 本番の D1 のマイグレーション → wrangler deploy）。
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ludion-web",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // 本番の送り先。workers.dev と ludion.ai の両方。ludion.ai の DNS の行は Cloudflare が作る
+  "workers_dev": true,
+  // 版ごとの URL を作らない。本番の D1 と秘密の値につながるため
+  "preview_urls": false,
+  "routes": [{ "pattern": "ludion.ai", "custom_domain": true }],
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // すべての応答に Cache-Control を付けるため、静的アセットも Worker を通す（worker/cachePolicy.ts）
+    "run_worker_first": true
+  },
+  // 1回の要求の CPU 時間の上限。ふつうの要求は数十ミリ秒
+  "limits": { "cpu_ms": 15000 },
+  // Workers Cache。許すのは worker/cachePolicy.ts の道だけ。Worker の版がキャッシュのキーに入るので、デプロイのたびに空から始まる
+  "cache": { "enabled": true },
+  // Workers Logs。要求ごとの自動の記録（invocation logs）は URL などの要求の情報を持つので切る。
+  // 残るのは worker/log.ts の決まった名前だけ。7日で消える。トレースも切る。URL の値は、ログに入っても落とす
+  // https://developers.cloudflare.com/workers/observability/logs/workers-logs/#invocation-logs
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
+  // 回数の制限（worker/rateLimit.ts）。鍵は IP の HMAC（worker/limitKey.ts）、60秒あたりの回数、データセンターごとの近似。
+  // namespace_id はアカウントの中で一意の整数
+  "ratelimits": [
+    // ログインは1回の流れで2回通る。同じ回線（学校、会社、携帯の共有 IP）の人が1分に10人以上ログインしても超えない
+    { "name": "LIMIT_AUTH", "namespace_id": "11003", "simple": { "limit": 30, "period": 60 } },
+    // アカウントのページの API。handle を打つあいだの確かめも通るので、人が1秒に1回叩いても超えない
+    { "name": "LIMIT_ACCOUNT", "namespace_id": "11004", "simple": { "limit": 60, "period": 60 } },
+    // 回復のコードを試す回数。打ち間違えを何度か直せる数。コードは130ビットなので、総当たりの守りとしてはこれで足りる
+    { "name": "LIMIT_RECOVERY", "namespace_id": "11005", "simple": { "limit": 5, "period": 60 } },
+    // 欲しい物の欄（worker/want.ts）。人が続けて書いても超えない数。1日の数は worker/quotaLimits.ts
+    { "name": "LIMIT_WANT", "namespace_id": "11009", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ludion-app",
+      // 本番の D1
+      "database_id": "2f6da333-087e-46ae-a456-af6420d9dc03",
+      // 手元の開発とテストの D1 は、こちらの id で置かれる
+      "preview_database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "PARTS",
+      "bucket_name": "ludion-parts"
+    }
+  ],
+  // GitHub の URL。テストと手元の確かめでは、.dev.vars の同じ名前で手元の偽の GitHub に差し替えられる
+  "vars": {
+    "GITHUB_WEB_URL": "https://github.com",
+    "GITHUB_API_URL": "https://api.github.com",
+    // Google の URL（https://accounts.google.com/.well-known/openid-configuration）。テストでは .dev.vars で手元の偽の Google に差し替える
+    "GOOGLE_AUTH_URL": "https://accounts.google.com/o/oauth2/v2/auth",
+    "GOOGLE_TOKEN_URL": "https://oauth2.googleapis.com/token",
+    "GOOGLE_JWKS_URL": "https://www.googleapis.com/oauth2/v3/certs",
+    "GOOGLE_ISSUER": "https://accounts.google.com",
+    // パスキーの RP ID と origin。これ以外の origin では使えない（workers.dev でも）。手元は .dev.vars で localhost に差し替える
+    "PASSKEY_RP_ID": "ludion.ai",
+    "PASSKEY_ORIGIN": "https://ludion.ai",
+    // サイトの形（worker/siteMode.ts）。変えるときは、この値を書き換えて main に入れ、デプロイする
+    // - "soon"：準備中。運営のほかには、準備中のページと欲しい物の欄だけを出す
+    // - "live"：全員に出す
+    "SITE_MODE": "soon"
+  },
+  // GitHub の OAuth App、Google の OAuth クライアント、回数の制限の鍵の秘密の値。開発は .dev.vars（コミットしない）、本番は wrangler secret
+  // ここに書いた名前だけが .dev.vars から読まれる。手元でなければ警告が出るだけで、ログインは 503 を返す。本番になければ wrangler deploy が失敗する
+  "secrets": {
+    "required": ["GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "RATE_KEY_SECRET"]
+  }
+}

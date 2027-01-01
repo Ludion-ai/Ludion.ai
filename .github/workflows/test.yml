@@ -1,0 +1,61 @@
+# main への pull request と、main への push で、全部のテストを流す。
+# 「テストの全部」が、main に入れてよいかの印（main の守りで必須にする名前）。本番の秘密の値は使わない。
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# 同じ枝に新しい push が来たら、前の実行を止める
+concurrency:
+  group: test-${{ github.event_name }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.shard }}/4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: ブラウザを入れる
+        # apt が止まることがあるので、1回10分で切り、3回まで試す
+        run: |
+          for i in 1 2 3; do
+            timeout 600 npx playwright install --with-deps chromium webkit firefox && exit 0
+            sudo pkill -x apt-get || true
+            sleep 20
+          done
+          exit 1
+      - run: npm test -- --shard=${{ matrix.shard }}/4
+      - name: 落ちたときの報告を残す
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-${{ matrix.shard }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  all:
+    name: テストの全部
+    if: always()
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test "${{ needs.test.result }}" = success

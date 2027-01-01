@@ -1,0 +1,85 @@
+# 本番（https://ludion.ai）に出す。中身は npm run deploy と同じ：確かめ → ビルド → D1 の migration → Worker。
+# - main への push のテストが通ると動く。手でも流せる（Run workflow）
+# - 前に出したコミットから migrations/ が変わっていなければ、environment「production-auto」で、承認なしで出す
+# - 変わっているか、前に出したコミットが読めなければ、environment「production」の承認を待つ（scripts/deploy-gate.mjs）
+# - リポジトリの変数 DEPLOY_MODE で切り替える：auto（上のとおり）、approval（いつも承認を待つ）。ほかの値と空では動かない
+# - Cloudflare の秘密の値は、environment にだけ置く
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [test]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# 同時に1本だけ。migration が同時に2つ走らず、次の「決める」は前の記録が残ってから動く
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  decide:
+    name: 決める
+    if: >-
+      (vars.DEPLOY_MODE == 'auto' || vars.DEPLOY_MODE == 'approval') && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      environment: ${{ steps.gate.outputs.environment }}
+    steps:
+      # deploy の記録には github.sha（main の先頭）が残る。テストが通ったコミットがそれと違えば、main が先に進んだので出さない
+      - id: current
+        if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_sha == github.sha
+        run: echo "yes=1" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.current.outputs.yes
+        with:
+          fetch-depth: 0
+      - id: gate
+        if: steps.current.outputs.yes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/deploy-gate.mjs --mode "${{ vars.DEPLOY_MODE }}"
+
+  deploy:
+    name: 出す（${{ needs.decide.outputs.environment }}）
+    needs: decide
+    if: needs.decide.outputs.environment != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: ${{ needs.decide.outputs.environment }}
+      url: https://ludion.ai/
+    steps:
+      - uses: actions/checkout@v4
+      - run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: 本番の確かめ
+        run: |
+          check() {
+            for i in 1 2 3 4 5 6; do
+              if curl -fsS "$1" | grep -q "$2"; then echo "$1"; return 0; fi
+              sleep 5
+            done
+            echo "::error::$1 に「$2」がない"; return 1
+          }
+          # 形は wrangler.jsonc の SITE_MODE で決まる。ログインしていない人には、soon は準備中のページ、live は中の画面
+          mode=$(grep -o '"SITE_MODE": *"[a-z]*"' wrangler.jsonc | grep -o '"[a-z]*"$' | tr -d '"')
+          if [ "$mode" = live ]; then check https://ludion.ai/ 'data-site="inside"'; else check https://ludion.ai/ 'data-site="soon"'; fi
+          check https://ludion.ai/login '<title>ログイン'

@@ -30,11 +30,19 @@ function headOf(bytes: Buffer): { text: string; names: string[] } {
   return { text: json, names: (JSON.parse(json) as { nodes: { name: string }[] }).nodes.map((node) => node.name) };
 }
 
+/** 画面の一部の写真。絵の部品がない機械では、描き始めの間、ブラウザが写真を断ることがあるので、撮れるまで待つ */
+async function photo(page: Page, clip: { x: number; y: number; width: number; height: number }): Promise<Buffer> {
+  let picture: Buffer = Buffer.alloc(0);
+  await expect(async () => {
+    picture = await page.screenshot({ clip });
+  }).toPass({ timeout: SLOW });
+  return picture;
+}
 /** その四角の中で、白い地でない点の割合。描かれたかを見る */
 async function inked(page: Page, selector: string): Promise<number> {
   const clip = await page.locator(selector).first().boundingBox();
   if (!clip) return 0;
-  const picture = (await page.screenshot({ clip })).toString('base64');
+  const picture = (await photo(page, clip)).toString('base64');
   return page.evaluate(async (data) => {
     const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
     const canvas = document.createElement('canvas');
@@ -50,7 +58,7 @@ async function inked(page: Page, selector: string): Promise<number> {
 }
 /** その点のまわりの、明るさ（0〜255） */
 async function bright(page: Page, { x, y }: { x: number; y: number }): Promise<number> {
-  const picture = (await page.screenshot({ clip: { x: x - 10, y: y - 10, width: 20, height: 20 } })).toString('base64');
+  const picture = (await photo(page, { x: x - 10, y: y - 10, width: 20, height: 20 })).toString('base64');
   return page.evaluate(async (data) => {
     const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
     const canvas = document.createElement('canvas');
@@ -151,9 +159,9 @@ test.describe('描く', () => {
     await page.goto('/made/lamp');
     await drawn(page, 'lamp');
     const spot = (await page.locator('.room-spot').boundingBox())!;
-    const closed = await page.screenshot({ clip: spot });
+    const closed = await photo(page, spot);
     await page.mouse.click(OPEN.x, OPEN.y);
-    await expect.poll(async () => (await page.screenshot({ clip: spot })).equals(closed), { timeout: SLOW }).toBe(false);
+    await expect.poll(async () => (await photo(page, spot)).equals(closed), { timeout: SLOW }).toBe(false);
     // 開ききってから、いちばん大きい部品（USB-C の口）に触る
     await expect(async () => {
       await page.mouse.click(PORT.x, PORT.y);

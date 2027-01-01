@@ -14,6 +14,23 @@ export const withoutStage = (page: Page) => page.route('**/assets/theatre-*.js',
 /** 立体を読ませなかった時に、画面が残す知らせ（誤りではない） */
 export const isStageNotice = (text: string) => text.includes('立体を出せない') || text.includes('net::ERR_FAILED');
 
+/**
+ * 機械とブラウザの違いで出る知らせ（画面の誤りではない）。
+ * 描く力の弱い機械（絵の部品がない CI など）と、Permissions-Policy で断っている機能を、はじめから知らないブラウザ（Linux の bluetooth）。
+ */
+const MACHINE = /GPU stall|GL Driver Message|software WebGL|GroupMarker|KHR_parallel_shader_compile|Permissions-Policy header: Unrecognized feature/i;
+
+/** 誤りと警告を集める。known は、その確かめで出てよい知らせ */
+export function problemsOf(page: Page, known: (text: string) => boolean = () => false): string[] {
+  const problems: string[] = [];
+  page.on('pageerror', (error) => problems.push(error.message));
+  page.on('console', (message) => {
+    const text = message.text();
+    if (['error', 'warning'].includes(message.type()) && !MACHINE.test(text) && !known(text)) problems.push(text);
+  });
+  return problems;
+}
+
 /** 部屋の、大きい文と小さい文 */
 export const big = (page: Page) => page.locator('.room-big');
 export const sub = (page: Page) => page.locator('.room-sub');

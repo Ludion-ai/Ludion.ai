@@ -11,7 +11,7 @@ import { MADE_FACTS } from '../src/made.data';
 import { RulerControl } from '../src/room/ruler';
 import { sizeText } from '../src/room/size';
 import { keepLocal, signInAs } from './people';
-import { act, bar, big, isStageNotice, say, sub, walk, withoutStage } from './room';
+import { act, bar, big, isStageNotice, problemsOf, say, sub, walk, withoutStage } from './room';
 import { checkScreen, readCls, watchCls, WIDTHS } from './screen';
 import { Visitor } from './visitor';
 import { ask, clear, d1, mark, ownWants, quote, reply, send, uniqueIp, visitorOf } from './wants';
@@ -780,11 +780,7 @@ test.describe('画面の検査', () => {
   });
 
   test('立体を出せない端末：知らせのほかに、誤りを残さない。言葉の側だけで、どの画面も使える', async ({ page }) => {
-    const problems: string[] = [];
-    page.on('pageerror', (error) => problems.push(error.message));
-    page.on('console', (message) => {
-      if (['error', 'warning'].includes(message.type()) && !isStageNotice(message.text())) problems.push(message.text());
-    });
+    const problems = problemsOf(page, isStageNotice);
     for (const path of ['/', '/made', '/made/lamp', '/login']) await settle(page, path);
     await signInAs(page, PEOPLE.member.login);
     for (const path of ['/home', '/requests', `/requests/${id}`, '/account', '/en/home', '/en/account']) await settle(page, path);

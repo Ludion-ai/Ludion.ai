@@ -9,7 +9,7 @@ import { copy } from '../src/copy';
 import { MADE_SLUGS, type MadeSlug } from '../src/made';
 import { MADE_FACTS } from '../src/made.data';
 import { keepLocal, signInAs } from './people';
-import { big, shapeFile, sub } from './room';
+import { big, problemsOf, shapeFile, sub } from './room';
 import { Visitor } from './visitor';
 import { ask, clear, visitorOf } from './wants';
 
@@ -48,16 +48,6 @@ async function inked(page: Page, selector: string): Promise<number> {
   }, picture);
 }
 const drawn = (page: Page, label: string, selector = '.room-spot') => expect.poll(() => inked(page, selector), { message: `${label} が描かれる`, timeout: SLOW }).toBeGreaterThan(0.02);
-
-/** 誤りと警告を集める。描く力の弱い機械（絵の部品がない CI など）が出す知らせは数えない */
-function problemsOf(page: Page): string[] {
-  const problems: string[] = [];
-  page.on('pageerror', (error) => problems.push(error.message));
-  page.on('console', (message) => {
-    if (['error', 'warning'].includes(message.type()) && !/GPU stall|GL Driver Message|software WebGL|GroupMarker|KHR_parallel_shader_compile/i.test(message.text())) problems.push(message.text());
-  });
-  return problems;
-}
 
 test.beforeEach(async ({ page }) => {
   await keepLocal(page);

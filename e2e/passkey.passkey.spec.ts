@@ -8,6 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parsePasskeyLabel } from '../worker/profile';
 import { generateRecoveryCode, hashRecoveryCode, normalizeRecoveryCode } from '../worker/recoveryCode';
+import { withoutStage } from './room';
 import { pageOverflow, runAxe } from './screen';
 import { ownOrigin, Visitor } from './visitor';
 import { d1, quote, stateDir } from './db';
@@ -22,6 +23,9 @@ const sha256 = (value: Buffer | string) => createHash('sha256').update(value).di
 
 const userIdOf = async (handle: string) => (await d1<{ id: string }>(`SELECT id FROM users WHERE handle = ${quote(handle)}`))[0]?.id;
 const ageSessions = (id: string) => d1(`UPDATE sessions SET auth_at = auth_at - ${TEN_MINUTES + 1000} WHERE user_id = ${quote(id)}`);
+
+// 立体は、ここでは見ない。絵を描く力のない機械で読ませると、画面を何度も開く確かめが、時間に間に合わない
+test.beforeEach(({ page }) => withoutStage(page));
 
 interface Authenticator {
   cdp: CDPSession;

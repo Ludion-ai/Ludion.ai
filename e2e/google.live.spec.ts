@@ -634,6 +634,8 @@ test.describe('ログインの画面', () => {
 });
 
 test.describe('通し（ブラウザ）', () => {
+  test.beforeEach(({ page }) => withoutStage(page));
+
   test('Google で新しく始める：ログインの画面 → Google → ユーザー名 → 元のページ。2回目はユーザー名を聞かない', async ({ page, context }) => {
     const login = newLogin('gflow');
     await context.addCookies([{ name: 'fake_google', value: login, url: FAKE_GOOGLE }]);

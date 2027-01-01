@@ -1,12 +1,13 @@
-// アカウントのページ。手元の偽の GitHub で通す。
+// アカウント。手元の偽の GitHub で通す。
+// 画面は、下の画面の上に出る紙（components/room/YouSheet.tsx）。1つずつの中身は、#profile、#login、#sessions。
 // 1つのテストごとに別の人でログインするので、互いの行に触らない。
 
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { createHash, randomBytes } from 'node:crypto';
 import { parseProfile } from '../worker/profile';
 import { handleBase, HANDLE_HOLD_MS, HANDLE_PATTERN, isReservedHandle } from '../worker/handleRules';
-import { pageOverflow } from './screen';
+import { withoutStage } from './room';
+import { pageOverflow, runAxe, settled } from './screen';
 import { flowCookies, Visitor } from './visitor';
 import { d1, quote } from './db';
 
@@ -27,18 +28,19 @@ async function loggedIn(login = newLogin('person')) {
 }
 
 async function openAccount(page: Page, login: string, path = '/account') {
+  await withoutStage(page);
   await page.context().addCookies([{ name: 'fake_user', value: login, url: FAKE_GITHUB }]);
   await page.goto(`/auth/github?next=${encodeURIComponent(path)}`);
   await expect(page).toHaveURL(path);
 }
 
+/** 自分の紙 */
+const sheet = (page: Page) => page.getByRole('dialog', { name: 'アカウント' });
+/** 紙の中で、はじめの一覧へ戻る */
+const backToList = (page: Page) => sheet(page).getByRole('button', { name: '戻る' }).click();
+
 /** 直近のログインから時間がたったことにする。 */
 const ageSession = (id: string) => d1(`UPDATE sessions SET auth_at = auth_at - ${TEN_MINUTES + 1000} WHERE user_id = ${quote(id)}`);
-
-async function runAxe(page: Page) {
-  const results = await new AxeBuilder({ page }).exclude('iframe').analyze();
-  return results.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious').map((v) => `${v.id}：${v.nodes[0]?.target}`);
-}
 
 test.describe('入口', () => {
   test('ログインしていなければログインへ送る。HTML を返さない', async () => {
@@ -72,7 +74,7 @@ test.describe('入口', () => {
 
 test.describe('プロフィール', () => {
   test('変えて、読み直しても残る。x と サイトは https だけ', async ({ page }) => {
-    await openAccount(page, newLogin('profile'));
+    await openAccount(page, newLogin('profile'), '/account#profile');
     const name = page.getByLabel('表示の名前');
     await expect(name).toBeVisible();
     await name.fill('新しい名前');
@@ -85,12 +87,15 @@ test.describe('プロフィール', () => {
     await expect(page.getByLabel('表示の名前')).toHaveValue('新しい名前');
     await expect(page.getByLabel('X の URL')).toHaveValue('https://x.com/someone');
     await expect(page.getByLabel('自分のサイトの URL')).toHaveValue('https://someone.example/');
-    await expect(page.getByText('新しい名前', { exact: true })).toBeVisible();
 
     await page.getByLabel('自分のサイトの URL').fill('http://someone.example/');
     await page.getByRole('button', { name: '保存する' }).click();
     await expect(page.getByText('https:// で始まる URL を入れてください')).toBeVisible();
     await expect(page.getByLabel('自分のサイトの URL')).toHaveAttribute('aria-invalid', 'true');
+
+    await backToList(page);
+    await expect(page).toHaveURL('/account');
+    await expect(sheet(page).getByRole('heading', { name: '新しい名前' })).toBeVisible();
   });
 
   test('確かめ：だめな値は 400 で、どの項目かを返す。D1 は変わらない', async () => {
@@ -133,14 +138,16 @@ test.describe('プロフィール', () => {
       await open.dismiss();
     });
     const login = newLogin('escape');
-    await openAccount(page, login);
+    await openAccount(page, login, '/account#profile');
     const evil = '<img src=x onerror=alert(1)>';
     await page.getByLabel('表示の名前').fill(evil);
     await page.getByRole('button', { name: '保存する' }).click();
     await expect(page.getByText('保存しました')).toBeVisible();
     await page.reload();
-    await expect(page.getByText(evil, { exact: true })).toBeVisible();
-    expect(await page.locator('main img[src="x"]').count()).toBe(0);
+    await expect(page.getByLabel('表示の名前')).toHaveValue(evil);
+    await backToList(page);
+    await expect(sheet(page).getByText(evil, { exact: true })).toBeVisible();
+    expect(await page.locator('img[src="x"]').count()).toBe(0);
     expect(dialog).toBe(false);
   });
 
@@ -235,7 +242,7 @@ test.describe('handle の決まり', () => {
     const other = newLogin('rival');
     await loggedIn(other);
     const login = newLogin('screen');
-    await openAccount(page, login);
+    await openAccount(page, login, '/account#profile');
     const input = page.getByLabel('ユーザー名');
     const button = page.getByRole('button', { name: '変える' });
     await expect(input).toHaveValue(login);
@@ -258,6 +265,8 @@ test.describe('handle の決まり', () => {
     await expect(page.getByText('変えました')).toBeVisible();
     await page.reload();
     await expect(input).toHaveValue(wanted);
+    await backToList(page);
+    await expect(sheet(page).getByText(`@${wanted}`)).toBeVisible();
   });
 
   test('手段の名前から作る候補：形に合わせる', () => {
@@ -408,6 +417,23 @@ test.describe('ログイン中の端末', () => {
     await page.getByRole('button', { name: /にログインした端末をログアウト$/ }).click();
     await expect(page).toHaveURL('/');
     await expect(page.getByRole('link', { name: 'ログイン', exact: true })).toBeVisible();
+  });
+
+  test('画面：はじめの一覧の「ログアウト」は、この端末だけ。できなければ、そう書く', async ({ page, context }) => {
+    const login = newLogin('logout');
+    const other = await loggedIn(login);
+    await openAccount(page, login);
+    await expect(sheet(page).getByRole('link', { name: /^端末/ })).toContainText('2 台');
+    const revoke = (url: URL) => /^\/api\/account\/sessions\/(?!revoke-others)/.test(url.pathname);
+    await page.route(revoke, (route) => route.fulfill({ status: 500, json: { error: 'internal_error' } }));
+    await sheet(page).getByRole('button', { name: 'ログアウト' }).click();
+    await expect(sheet(page).getByRole('alert')).toHaveText('ログアウトできませんでした');
+    await page.unroute(revoke);
+    await sheet(page).getByRole('button', { name: 'ログアウト' }).click();
+    await expect(page).toHaveURL('/');
+    await expect(page.getByRole('link', { name: 'ログイン', exact: true })).toBeVisible();
+    expect((await context.cookies()).filter((cookie) => cookie.name === 'ld_session')).toEqual([]);
+    expect((await other.fetch('/api/account')).status).toBe(200);
   });
 
   test('切れた行は、ログインのときに少しずつ消える。1人の上限を超えた行も消える', async () => {
@@ -568,7 +594,7 @@ test.describe('退会', () => {
     const login = newLogin('confirm');
     await openAccount(page, login, '/account');
     const id = await userId(login);
-    await page.getByRole('link', { name: '退会の手続きへ' }).click();
+    await page.getByRole('link', { name: '退会', exact: true }).click();
     await expect(page).toHaveURL('/account/delete');
     await expect(page.getByRole('heading', { name: '退会', level: 1 })).toBeVisible();
     await expect(page.getByText('いいねとしおり')).toBeVisible();
@@ -617,11 +643,20 @@ test.describe('英語', () => {
   test('/en/account は英語で出て、言語を保つ', async ({ page }) => {
     const login = newLogin('english');
     await openAccount(page, login, '/en/account');
-    await expect(page.getByRole('heading', { name: 'Account', level: 1 })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Account' })).toContainText(`@${login}`);
     await page.goto('/en/account/delete');
     await expect(page.getByRole('heading', { name: 'Delete account', level: 1 })).toBeVisible();
   });
 });
+
+/** 1つずつの中身と、そこに出る題 */
+const SCREENS: readonly (readonly [path: string, heading: (login: string) => string | RegExp])[] = [
+  ['/account', (login) => new RegExp(login)],
+  ['/account#profile', () => 'プロフィール'],
+  ['/account#login', () => 'ログインの手段'],
+  ['/account#sessions', () => 'ログイン中の端末'],
+  ['/account/delete', () => '退会'],
+];
 
 test.describe('見た目', () => {
   for (const width of [390, 1440]) {
@@ -630,13 +665,9 @@ test.describe('見た目', () => {
       const login = newLogin(`axe${width}`);
       await loggedIn(login);
       await openAccount(page, login);
-      await expect(page.getByLabel('表示の名前')).toBeVisible();
-      expect(await runAxe(page)).toEqual([]);
-      expect(await pageOverflow(page)).toBe(0);
-
-      for (const path of ['/account/delete']) {
+      for (const [path, heading] of SCREENS) {
         await page.goto(path);
-        await expect(page.getByRole('link', { name: 'アカウント', exact: true }).or(page.getByRole('heading', { name: '退会', level: 1 })).first()).toBeVisible();
+        await expect(page.getByRole('heading', { name: heading(login) }), path).toBeVisible();
         expect(await runAxe(page), path).toEqual([]);
         expect(await pageOverflow(page), path).toBe(0);
       }
@@ -648,13 +679,18 @@ test.describe('見た目', () => {
     const login = newLogin('touch');
     await loggedIn(login);
     await openAccount(page, login);
-    await expect(page.getByRole('button', { name: '保存する' })).toBeVisible();
-    for (const target of [
-      page.getByRole('button', { name: '保存する' }),
-      page.getByRole('button', { name: '変える' }),
-      page.getByRole('link', { name: '退会の手続きへ' }),
-    ]) {
-      expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    for (const [path, heading] of SCREENS) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { name: heading(login) }), path).toBeVisible();
+      await settled(page);
+      // 文の中のリンクは、行の高さのまま
+      const small = await page.evaluate(() =>
+        [...(document.querySelector('dialog[open]') ?? document).querySelectorAll<HTMLElement>('a[href], button, input')]
+          .filter((node) => node.checkVisibility() && !node.closest('p'))
+          .filter((node) => node.getBoundingClientRect().height < 44)
+          .map((node) => `${node.tagName} ${node.getAttribute('aria-label') ?? node.textContent}：${node.getBoundingClientRect().height}`),
+      );
+      expect(small, path).toEqual([]);
     }
   });
 });

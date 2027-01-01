@@ -5,7 +5,6 @@ import type { Context } from 'hono';
 import { renderApp } from 'virtual:ludion/entry-server';
 import type { PageData, SiteView } from '../src/data/pages';
 import { localeOfPath, localizedPath, type Locale } from '../src/i18n';
-import { SIGNED_KEY } from '../src/lib/signedKey';
 import { canonicalUrl } from './cachePolicy';
 import type { Env } from './env';
 import { siteModeOf } from './siteMode';
@@ -111,13 +110,11 @@ function headTags({ title, description, image, path }: PageHead, locale: Locale)
   return tags.join('');
 }
 
-/**
- * 中の画面の head に足す物。
- * - ページを移るときに、上の帯とドックを動かさず、今いる所のレンズを滑らせる（View Transitions。効かないブラウザでは何も起きない）。動きを減らす設定では頼まない。
- * - ログインしていた端末では、最初に描く前に、ログインした人の印を付ける。読むのは、この端末の1つの値だけ。
- *   ログインしていない人にだけ出す画面（入口の /。data-anon）では、付けない。
- */
-const INSIDE_HEAD = `<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style><script>try{if(!document.documentElement.hasAttribute("data-anon")&&localStorage.getItem(${JSON.stringify(SIGNED_KEY)})==="1")document.documentElement.setAttribute("data-signed","1")}catch(e){}</script>`;
+/** 中の画面では、ページを読み直して移る時も、にじんで替わる（View Transitions。効かないブラウザでは何も起きない）。動きを減らす設定では頼まない。 */
+const INSIDE_HEAD = '<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>';
+/** 中の画面は、切り欠きと角の丸い所まで使う（よけるのは room.css の --above と --below） */
+const VIEWPORT = 'width=device-width, initial-scale=1';
+const INSIDE_VIEWPORT = `${VIEWPORT}, viewport-fit=cover`;
 
 export interface DocumentOptions {
   page?: PageData | null;
@@ -128,11 +125,9 @@ export interface DocumentOptions {
    * 立てた応答は人によって変わるので、道の側でキャッシュさせない。"live" では、立てなくてもどの画面も中の形になる
    */
   inside?: boolean;
-  /** ログインしていない人にだけ出す画面（入口の /）。ログインした人の帯を、端末の控えでは出さない */
-  anon?: boolean;
 }
 
-export async function renderDocument(c: Context<{ Bindings: Env }>, { page = null, head: pageHead, status = 200, inside = false, anon = false }: DocumentOptions): Promise<Response> {
+export async function renderDocument(c: Context<{ Bindings: Env }>, { page = null, head: pageHead, status = 200, inside = false }: DocumentOptions): Promise<Response> {
   const site: SiteView = inside || siteModeOf(c.env) === 'live' ? 'inside' : 'soon';
   const url = new URL(c.req.url);
   // index.html はビルドの結果（開発では Vite が変換したもの）
@@ -140,13 +135,11 @@ export async function renderDocument(c: Context<{ Bindings: Env }>, { page = nul
   const [head, tail] = (await templateResponse.text()).split(ROOT);
   if (tail === undefined) throw new Error(`index.html に ${ROOT} がない（${templateResponse.status}）`);
   const locale = localeOfPath(url.pathname);
-  // ブラウザの React が、Worker と同じ形で載るための印（src/hooks/useSiteView.tsx）。
-  // 中の画面では、ログインした人の印（data-signed）も付ける。本人だけの画面は HTML から、ほかの画面は、端末の控えを読む小さな台本で（src/lib/signedHint.ts）
-  const own = page?.kind === 'hub' || page?.kind === 'requests' || page?.kind === 'request';
-  const marks = `data-site="${site}"${site === 'inside' && own ? ' data-signed="1"' : ''}${site === 'inside' && anon ? ' data-anon' : ''} lang="${locale}"`;
+  // ブラウザの React が、Worker と同じ形で載るための印（src/hooks/useSiteView.tsx）
+  const marks = `data-site="${site}" lang="${locale}"`;
   const withTitle = pageHead ? laterLoads(head, site, locale).replace(TITLE, () => headTags(pageHead, locale)) : laterLoads(head, site, locale);
   const marked = withTitle.replace('<html lang="ja">', `<html ${marks}>`);
-  const documentHead = site === 'inside' ? marked.replace('<head>', () => `<head>${INSIDE_HEAD}`) : marked;
+  const documentHead = site === 'inside' ? marked.replace('<head>', () => `<head>${INSIDE_HEAD}`).replace(VIEWPORT, INSIDE_VIEWPORT) : marked;
 
   const app = await renderApp({ location: url.pathname + url.search, page, site });
   const data = page ? `<script type="application/json" id="ld-page">${embedJson(page)}</script>` : '';

@@ -1,4 +1,4 @@
-// 運営の口：欲しい物の一覧と、棚の商品。ほかの人には、道があることも見せない（404）。
+// 運営の口：欲しい物の一覧、棚の商品、まだ公開していない例。ほかの人には、道があることも見せない（404）。
 
 import { Hono, type Context } from 'hono';
 import type { Env } from './env';
@@ -65,6 +65,15 @@ review.get('/wants.csv', async (c) => {
     'Content-Type': 'text/csv; charset=utf-8',
     'Content-Disposition': `attachment; filename="ludion-wants-${new Date().toISOString().slice(0, 10)}.csv"`,
   });
+});
+
+/**
+ * まだ公開していない物の例（src/examples/more.ts）。このリポジトリには置かず、R2 に手で置く。
+ * 置いてなければ、空の module を返す（公開している例だけで動く）。
+ */
+review.get('/examples.js', async (c) => {
+  const object = await c.env.PARTS.get('inside/examples.js');
+  return c.body(object ? object.body : 'export default null;\n', 200, { 'Content-Type': 'text/javascript; charset=utf-8' });
 });
 
 // 商品の棚の出し入れ（worker/products.ts）。運営だけ（上の確かめ）

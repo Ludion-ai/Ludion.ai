@@ -1,5 +1,5 @@
 // 作られた物の数（基板の大きさ、層、部品の数）。設計の道具の出力から作った数なので、手で書き換えない。
-// 中身の全部（基板の図、部品の一覧）は public/site/made/<slug>.json、立体の形は public/site/made/<slug>.glb。
+// 立体の形と、部品の名前は room/shapes/。
 
 import type { MadeSlug } from './made';
 
@@ -10,10 +10,6 @@ export interface MadeFacts {
   board: { w: number; h: number; t: number; layers: number };
   /** 基板に載る部品の数 */
   parts: number;
-  /** 部品の一覧の行の数（同じ種類、同じ値をまとめた数） */
-  groups: number;
-  /** キーの頭（ふたと一緒に動く物）があるか */
-  caps: boolean;
 }
 
 export const MADE_FACTS: Record<MadeSlug, MadeFacts> = {
@@ -29,9 +25,7 @@ export const MADE_FACTS: Record<MadeSlug, MadeFacts> = {
       t: 1.6,
       layers: 2
     },
-    parts: 33,
-    groups: 14,
-    caps: true
+    parts: 33
   },
   'keypad-knob': {
     outer: [
@@ -45,9 +39,7 @@ export const MADE_FACTS: Record<MadeSlug, MadeFacts> = {
       t: 1.6,
       layers: 2
     },
-    parts: 34,
-    groups: 15,
-    caps: true
+    parts: 34
   },
   lamp: {
     outer: [
@@ -61,9 +53,7 @@ export const MADE_FACTS: Record<MadeSlug, MadeFacts> = {
       t: 1.6,
       layers: 2
     },
-    parts: 5,
-    groups: 4,
-    caps: false
+    parts: 5
   },
   'light-3': {
     outer: [
@@ -77,8 +67,6 @@ export const MADE_FACTS: Record<MadeSlug, MadeFacts> = {
       t: 1.6,
       layers: 2
     },
-    parts: 9,
-    groups: 4,
-    caps: false
+    parts: 9
   }
 };

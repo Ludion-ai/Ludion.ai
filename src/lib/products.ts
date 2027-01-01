@@ -1,4 +1,4 @@
-// 商品の出し入れ。運営の画面（src/pages/site/OpsPages.tsx）が呼ぶ。口は worker/products.ts。
+// 商品の出し入れ。運営の画面（src/pages/OpsPages.tsx）が呼ぶ。口は worker/products.ts。
 
 import type { ProductDraft } from '../data/pages';
 

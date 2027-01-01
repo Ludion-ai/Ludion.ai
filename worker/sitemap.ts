@@ -1,12 +1,13 @@
-// /sitemap.xml。準備中は / だけ、全員に出したら入口の画面も載せる。
+// /sitemap.xml。準備中は / だけ、全員に出したら、見つけると設計した物も載せる。
 
 import type { Context } from 'hono';
 import { localizedPath } from '../src/i18n';
+import { MADE_SLUGS } from '../src/made';
 import { canonicalUrl } from './cachePolicy';
 import type { Env } from './env';
 import { siteModeOf } from './siteMode';
 
-const PATHS = { soon: ['/'], live: ['/', '/make', '/products', '/about', '/privacy', '/terms'] } as const;
+const PATHS = { soon: ['/'], live: ['/', '/made', ...MADE_SLUGS.map((slug) => `/made/${slug}`), '/about', '/privacy', '/terms'] };
 
 /** 1つの画面につき、日本語と英語の2行。どちらの行にも、両方の言語の住所を書く。 */
 function urlsOf(path: string): string {

@@ -47,6 +47,8 @@ function server(mode, port, persistDir) {
   rmSync(persistDir, { recursive: true, force: true });
   run([join(root, 'scripts/migrate.mjs')], persistDir);
   run([wrangler, 'd1', 'execute', 'ludion-app', '--local', '--persist-to', persistDir, '--command', peopleSql()], persistDir);
+  // まだ公開していない例は、準備中の側にだけ置く（live の側は、置いていない時の形）
+  if (mode === 'soon') run([wrangler, 'r2', 'object', 'put', 'ludion-parts/inside/examples.js', '--local', '--persist-to', persistDir, '--file', join(root, 'scripts/test-examples.js')], persistDir);
   return spawn(
     process.execPath,
     [wrangler, 'dev', '-c', config, '--ip', '127.0.0.1', '--port', port, '--persist-to', persistDir, '--inspector-port', '0', '--show-interactive-dev-session=false'],

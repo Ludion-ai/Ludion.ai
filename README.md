@@ -34,8 +34,9 @@ npm test
 | --- | --- |
 | `worker/` | Worker（Hono）。どの道をだれに開くかは `siteMode.ts` にあります |
 | `src/` | 画面（React、Tailwind CSS）。文は `copy.ts` と `copy.en.ts` |
+| `src/room/` | 物を立体で見せる部屋（three.js）。形のデータは `src/room/shapes/`、見本の中身は `src/sample/`。まだ公開していない物の例は、ここには入れていません（`src/examples/more.ts`） |
 | `migrations/` | D1 の表 |
-| `public/site/` | 設計の絵と立体 |
+| `public/site/` | リンクを共有したときに出る絵 |
 | `e2e/` | テスト |
 | `www-redirect/` | www.ludion.ai を ludion.ai へ送る、小さな Worker |
 

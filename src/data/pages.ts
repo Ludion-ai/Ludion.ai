@@ -1,9 +1,7 @@
-import type { MadeSlug } from '../made';
-
 /**
  * 画面の形（worker/ssr.ts が決める）。
  * - soon：準備中のページ
- * - inside：中の画面（入口、ハブ、作る、商品）
+ * - inside：中の画面（作る、わたしの物、見つける、1つの物の部屋。components/room）
  */
 export type SiteView = 'soon' | 'inside';
 
@@ -16,19 +14,12 @@ export type PageData =
   | { kind: 'login'; methods: { google: boolean; passkey: boolean }; signupOpen: boolean }
   /** handle を選ぶ画面。パスキーで新しく始められるか */
   | { kind: 'signup'; methods: { passkey: boolean } }
-  /** 棚に並んでいる商品。空のこともある */
-  | { kind: 'products'; products: Product[] }
-  /** 入口。棚の先頭の商品（3つまで。なければ空） */
-  | { kind: 'landing'; products: Product[] }
-  /** ログインした人の場所（ハブ）。HTML は人によって変えない（棚は並べない） */
-  | { kind: 'hub' }
-  /** 頼んだ物の一覧と1件。本人だけの画面。HTML には、だれの物も入れない */
-  | { kind: 'requests' }
-  | { kind: 'request' }
-  /** 作られた物の一覧と1件。中身は src/made.ts */
-  | { kind: 'made' }
-  | { kind: 'made-item'; slug: MadeSlug }
-  | { kind: 'product'; product: Product }
+  /**
+   * 中の画面（作る、わたしの物、見つける、1つの物の部屋）。ページを読み直さずに行き来するので、どのページも同じ物を持つ。
+   * own は、本人だけの画面か（Worker が、ログインしていない人をログインへ送る）。HTML には、だれの物も入れない。
+   * first は、物の部屋で、載る前から出しておく文（作られた物と商品だけ）
+   */
+  | { kind: 'room'; own: boolean; products: Product[]; first: { big: string; sub: string } | null }
   /** 運営の画面（/admin）。今のサイトの形（wrangler.jsonc の SITE_MODE） */
   | { kind: 'ops'; mode: 'soon' | 'live'; counts: { wants: number; listed: number; drafts: number } }
   | { kind: 'not-found' };

@@ -2,7 +2,7 @@
 export interface Env {
   /** D1 ludion-app */
   DB: D1Database;
-  /** R2 ludion-parts。使うのは作者のアバターだけ（worker/files.ts） */
+  /** R2 ludion-parts。使うのは、作者のアバター（worker/files.ts）と、運営だけに見せる例（worker/review.ts） */
   PARTS: R2Bucket;
   /** Vite で作った静的アセット */
   ASSETS: Fetcher;

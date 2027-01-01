@@ -1,0 +1,2421 @@
+/*
+ * 中の画面（components/room）。白い台に、物が1つ。文は1つ。色は、足りない時だけ、物の側に出る。
+ * ガラスは、物の上に浮く所だけに使う（文の下には敷かない。読みにくくなるため）。
+ * PC の形になる境は、room/theatre.ts の WIDE と同じ。
+ */
+
+/* 部屋を暗くする時に、少しずつ替わる色 */
+@property --ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #000;
+}
+
+@property --ink-2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #6e6e73;
+}
+
+@property --on-ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #fff;
+}
+
+@property --veil {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgb(0 0 0 / 0.065);
+}
+
+@property --glass {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgb(255 255 255 / 0.66);
+}
+
+@property --glint {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgb(255 255 255 / 0.9);
+}
+
+:root[data-site='inside'] {
+  /* 字。濃い順に3つ。濃い所の上の字 */
+  --ink: #000;
+  --ink-2: #6e6e73;
+  --ink-3: #86868b;
+  --on-ink: #fff;
+  /* 押した時と、指した時の、濃い所 */
+  --ink-press: #1d1d1f;
+  --ink-over: #2a2a2d;
+  /* 紙、書く所、薄く敷く所、線 */
+  --paper: #fff;
+  --field: #f2f2f4;
+  --veil: rgb(0 0 0 / 0.065);
+  --line: rgb(0 0 0 / 0.16);
+  --hair: rgb(0 0 0 / 0.1);
+  /* ガラスと、その上のふちの光 */
+  --glass: rgb(255 255 255 / 0.66);
+  --glint: rgb(255 255 255 / 0.9);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --below: env(safe-area-inset-bottom, 0px);
+  --above: env(safe-area-inset-top, 0px);
+  --edge: 20px;
+  --say-h: 54px;
+  /* Apple の機械では SF Pro とヒラギノ。ほかでは、置いてある Inter と、その機械の日本語の書体。どれも無料 */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif;
+
+  /* ページの部品（Tailwind の字と色）も、同じ黒と、同じ大きさにする */
+  --color-site-fg: var(--ink);
+  --color-site-fg-2: var(--ink-2);
+  --color-site-fg-3: #424245;
+  --color-site-line: var(--hair);
+  --color-site-line-2: var(--hair);
+  --color-site-field: var(--field);
+  --color-site-hover: rgb(0 0 0 / 0.1);
+  --color-site-primary: var(--ink);
+  --radius-control: 16px;
+  --text-title: 34px;
+  --text-title--line-height: 1.16;
+  --text-subhead: 22px;
+  --text-subhead--line-height: 1.3;
+  --text-body: 17px;
+  --text-body--line-height: 1.45;
+  --text-small: 14px;
+  --text-small--line-height: 1.5;
+  --text-meta: 14px;
+  --text-meta--line-height: 1.5;
+  --text-read: 17px;
+  --text-read--line-height: 1.75;
+}
+
+/* 台の画面では、ページを動かさない（指は、物を回すのに使う） */
+:root:has(.room),
+:root:has(.room) body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.room,
+.room-page,
+.room-sheet {
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1.45;
+  letter-spacing: -0.011em;
+  font-feature-settings: normal;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+.room {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:is(.room, .room-page, .room-sheet) :is(h1, h2, h3, .room-key),
+.room :is(.room-title, .room-big, .room-price, .room-news, .room-tile) {
+  font-feature-settings: 'palt';
+}
+
+:is(.room, .room-page, .room-sheet) :is(h1, h2, h3, .room-big) {
+  font-weight: 600;
+  letter-spacing: -0.022em;
+  line-height: 1.16;
+  text-wrap: balance;
+}
+
+:is(.room, .room-sheet) button {
+  touch-action: manipulation;
+}
+
+:is(.room, .room-page, .room-sheet) svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.room-icon {
+  width: 23px;
+  height: 23px;
+}
+
+:is(.room, .room-page, .room-sheet) :focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* 部屋を暗くした時。色だけを替える */
+.room {
+  transition:
+    --ink 0.9s var(--ease),
+    --ink-2 0.9s var(--ease),
+    --on-ink 0.9s var(--ease),
+    --veil 0.9s var(--ease),
+    --glass 0.9s var(--ease),
+    --glint 0.9s var(--ease);
+}
+
+.room[data-night] {
+  --ink: #fff;
+  --ink-2: #a1a1a6;
+  --ink-3: #8e8e93;
+  --on-ink: #000;
+  --ink-press: #d1d1d6;
+  --ink-over: #e5e5ea;
+  --paper: #1c1c1e;
+  --field: #2c2c2e;
+  --veil: rgb(255 255 255 / 0.15);
+  --line: rgb(255 255 255 / 0.18);
+  --hair: rgb(255 255 255 / 0.16);
+  --glass: rgb(70 70 75 / 0.5);
+  --glint: rgb(255 255 255 / 0.14);
+}
+
+:root[data-site='inside'] body {
+  transition: background-color 0.9s var(--ease);
+}
+
+:root:has(.room[data-night]) body {
+  background-color: #000;
+}
+
+/* ガラス：上に浮く物だけ */
+.room-round,
+.room-tabs,
+.room-news,
+[data-view='room'] .room-say {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(22px) saturate(1.8);
+  backdrop-filter: blur(22px) saturate(1.8);
+  box-shadow:
+    0 0 0 0.5px var(--hair),
+    inset 0 1px 0 var(--glint),
+    0 10px 34px -10px rgb(0 0 0 / 0.16);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .room-round,
+  .room-tabs,
+  .room-news,
+  [data-view='room'] .room-say {
+    background: var(--paper);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .room-round,
+  .room-tabs,
+  .room-news,
+  [data-view='room'] .room-say {
+    background: var(--paper);
+  }
+}
+
+/* 字と線を、はっきりさせる設定 */
+@media (prefers-contrast: more) {
+  :root[data-site='inside'] {
+    --ink-2: #3a3a3c;
+    --ink-3: #515154;
+    --veil: rgb(0 0 0 / 0.1);
+    --line: rgb(0 0 0 / 0.6);
+    --hair: rgb(0 0 0 / 0.5);
+    --glass: rgb(255 255 255 / 0.94);
+  }
+
+  .room[data-night] {
+    --ink-2: #d1d1d6;
+    --ink-3: #c7c7cc;
+    --line: rgb(255 255 255 / 0.6);
+    --hair: rgb(255 255 255 / 0.5);
+    --glass: rgb(28 28 30 / 0.94);
+  }
+}
+
+/* ---- 台 ---- */
+
+.room-stage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  touch-action: none;
+  cursor: grab;
+}
+
+.room-stage:active {
+  cursor: grabbing;
+}
+
+[data-view='mine'] .room-stage {
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 物を置く四角。room/theatre.ts が読む */
+.room-spot {
+  position: fixed;
+  left: calc(var(--x) - var(--side) / 2);
+  top: calc(var(--y) - var(--side) / 2);
+  width: var(--side);
+  height: var(--side);
+  visibility: hidden;
+  pointer-events: none;
+  --x: 50vw;
+  --y: 30dvh;
+  --side: min(106vw, 50dvh);
+}
+
+[data-view='find'] .room-spot {
+  --y: calc(40dvh + 14px);
+  --side: min(102vw, 58dvh);
+}
+
+[data-view='room'] .room-spot {
+  --roof: calc(58px + var(--above));
+  --floor: calc(100dvh - var(--words) - var(--below) - 8px);
+  --y: calc((var(--roof) + var(--floor)) / 2);
+  --side: min(102vw, (var(--floor) - var(--roof)) * 1.06);
+}
+
+/* 部屋の、文と押す所の高さ。つまみと押す所の両方がある時は、高い */
+.room {
+  --words: 296px;
+}
+
+.room[data-act='ruler key'] {
+  --words: 342px;
+}
+
+/* ---- 上の段 ---- */
+
+.room-top {
+  position: fixed;
+  z-index: 3;
+  inset: calc(10px + var(--above)) 0 auto;
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  pointer-events: none;
+}
+
+.room-top > * {
+  pointer-events: auto;
+}
+
+.room-name {
+  min-width: 0;
+  pointer-events: none;
+}
+
+.room-round {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--ink);
+  transition:
+    transform 0.3s var(--ease),
+    opacity 0.3s;
+}
+
+.room-round svg {
+  stroke-width: 2;
+}
+
+.room-round [data-icon='more'] {
+  stroke-width: 3.2;
+}
+
+.room-round:active {
+  transform: scale(0.9);
+}
+
+.room-round[inert] {
+  opacity: 0;
+}
+
+.room-person {
+  grid-column: 3;
+  overflow: hidden;
+}
+
+.room-person img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.room-mark {
+  grid-column: 2;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  transition: transform 0.3s var(--ease);
+}
+
+.room-mark:active {
+  transform: scale(0.9);
+}
+
+:is(.room-mark, .room-about, .room-page > footer) > svg:not(.room-icon) {
+  width: 27px;
+  height: 27px;
+  stroke-width: 3.4;
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
+}
+
+.room-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+  font-size: 15px;
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+
+.room .room-title {
+  line-height: 1.4;
+  letter-spacing: -0.011em;
+}
+
+/* スマホの部屋では、名前の下に、字だけで出す */
+.room-name .room-sample {
+  display: block;
+  padding: 0;
+  background: none;
+  font-size: 11px;
+  font-weight: 500;
+  text-align: center;
+}
+
+/* スマホの一覧では、左上の題が、印の代わりになる */
+@media (max-width: 899px) and (max-aspect-ratio: 5/4) {
+  :is([data-view='mine'], [data-view='find']) .room-mark {
+    visibility: hidden;
+  }
+}
+
+/* ---- 作る ---- */
+
+/* 題、欄、続きは、上から順に並ぶ。位置は、ここだけで決める（欄は画面をまたぐので、外にある） */
+.room {
+  --title-y: 53dvh;
+  --title: min(38px, 9.4vw);
+  --title-gap: 24px;
+  --home-say: calc(var(--title-y) + var(--title) * 1.16 + var(--title-gap));
+}
+
+.room main > section {
+  animation: room-in 0.5s 0.14s var(--ease) backwards;
+}
+
+@keyframes room-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.room-home h1 {
+  position: fixed;
+  inset: var(--title-y) 0 auto;
+  text-align: center;
+  font-size: var(--title);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* 続きがある物 */
+.room-more {
+  position: fixed;
+  left: 50%;
+  top: calc(var(--home-say) + var(--say-h) + 18px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 40px);
+  min-height: 44px;
+  padding: 0 12px 0 18px;
+  border-radius: 99px;
+  font-size: 15px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  transition: opacity 0.2s;
+}
+
+.room-more:active {
+  opacity: 0.45;
+}
+
+.room-more span {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.room-more small {
+  flex: none;
+  color: var(--ink-2);
+  font-size: 15px;
+}
+
+.room-more svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--ink-3);
+  stroke-width: 2.6;
+}
+
+/* ---- 言葉の欄：1つだけ。画面が変わっても、同じ欄が動く ---- */
+
+.room-say {
+  position: fixed;
+  z-index: 4;
+  top: 0;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  width: min(100vw - var(--edge) * 2, 600px);
+  height: var(--say-h);
+  padding: 0 8px 0 22px;
+  border-radius: 99px;
+  background: var(--paper);
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.14),
+    0 14px 44px -14px rgb(0 0 0 / 0.2);
+  /* いちばん下まで。キーボードが出ている時は、その上 */
+  --low: calc(100dvh - var(--say-h) - 14px - var(--below));
+  --dry: calc(100dvh - var(--say-h) - 14px - var(--room-keys, 0px));
+  transform: translate(-50%, min(var(--say-y, var(--low)), var(--dry)));
+  transition:
+    transform 0.85s var(--ease),
+    left 0.85s var(--ease),
+    width 0.85s var(--ease),
+    opacity 0.3s,
+    visibility 0s,
+    box-shadow 0.4s var(--ease);
+}
+
+/* 書いている間は、欄が少し浮いて、ふちが濃くなる */
+.room-say:has(input:focus) {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 56%, transparent),
+    0 20px 56px -14px rgb(0 0 0 / 0.3);
+}
+
+[data-view='home'] .room-say {
+  --say-y: var(--home-say);
+}
+
+[data-view='find'] .room-say {
+  --say-y: calc(72px + var(--above));
+}
+
+.room-say[inert] {
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, calc(var(--low) + 30px));
+  transition-delay: 0s, 0s, 0s, 0s, 0.3s;
+}
+
+.room-say input {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.room-say input:focus-visible {
+  outline: none;
+}
+
+.room-hint {
+  position: absolute;
+  left: 22px;
+  right: 62px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+/* 字があるかは CSS で見る（画面が動き出す前に書いた言葉とも、重ならないように） */
+.room-say:has(input:not(:placeholder-shown)) .room-hint {
+  visibility: hidden;
+}
+
+.room-say button {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--on-ink);
+  transition:
+    transform 0.3s var(--ease),
+    background 0.2s;
+}
+
+.room-say button::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.room-say button:active {
+  transform: scale(0.9);
+}
+
+.room-say svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 2.1;
+}
+
+/* 探す欄の印は、押す所ではなく、欄の印 */
+[data-view='find'] .room-say button {
+  background: none;
+  color: var(--ink-3);
+}
+
+/* ---- 下のボタン：アイコンだけ ---- */
+
+.room-tabs {
+  position: fixed;
+  z-index: 4;
+  left: 50%;
+  bottom: calc(14px + var(--below));
+  display: flex;
+  padding: 5px;
+  border-radius: 99px;
+  transform: translateX(-50%);
+  transition:
+    opacity 0.5s var(--ease) 0.14s,
+    visibility 0s;
+}
+
+.room-tabs[inert] {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.2s,
+    visibility 0s 0.2s;
+}
+
+.room-tabs a {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 48px;
+  border-radius: 99px;
+  color: var(--ink-3);
+  transition:
+    color 0.3s,
+    transform 0.3s var(--ease);
+}
+
+.room-tabs a[aria-current] {
+  color: var(--ink);
+}
+
+.room-tabs a:active {
+  transform: scale(0.9);
+}
+
+.room-tabs svg {
+  width: 26px;
+  height: 26px;
+}
+
+.room-lens {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 72px;
+  height: 48px;
+  border-radius: 99px;
+  background: var(--veil);
+  transform: translate(calc(var(--at) * 72px), 0);
+  transition: transform 0.6s cubic-bezier(0.3, 1.35, 0.45, 1);
+}
+
+/* ---- 部屋 ---- */
+
+/* 実物の大きさ */
+.room-life {
+  position: fixed;
+  z-index: 3;
+  right: 14px;
+  top: calc(64px + var(--above));
+  pointer-events: auto;
+}
+
+.room-life[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.room-place {
+  position: fixed;
+  inset: calc(100% - var(--words) - var(--below)) 0 0;
+  padding: 0 var(--edge);
+  text-align: center;
+  pointer-events: none;
+}
+
+.room-big {
+  min-height: 1.16em;
+  font-size: min(34px, 9vw);
+  font-variant-numeric: tabular-nums;
+}
+
+.room-sub {
+  min-height: 1.45em;
+  margin-top: 8px;
+  font-size: min(17px, 4.75vw);
+  color: var(--ink-2);
+  text-wrap: balance;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-phase='here'] .room-big {
+  min-height: 0;
+}
+
+.room-said {
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.room-act {
+  margin-top: 20px;
+  pointer-events: auto;
+  animation: room-in 0.45s var(--ease) backwards;
+}
+
+/* 出てきたばかりの所は、少しの間、押せない。2度続けて押した人の、2度目が、知らない物に当たらないように */
+[data-view='room'] .room-stage,
+.room-top > *,
+.room-say button,
+.room-offer,
+.room-deeds > div {
+  animation: room-fresh 0.4s;
+}
+
+@keyframes room-fresh {
+  from,
+  to {
+    pointer-events: none;
+  }
+}
+
+.room-key {
+  display: inline-grid;
+  place-items: center;
+  min-height: 50px;
+  padding: 0 28px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 17px;
+  font-weight: 600;
+  transition:
+    transform 0.3s var(--ease),
+    background 0.2s,
+    opacity 0.2s;
+}
+
+.room-key:active {
+  transform: scale(0.96);
+  background: var(--ink-press);
+}
+
+.room-key:disabled {
+  opacity: 0.5;
+}
+
+.room-key[data-quiet] {
+  background: var(--veil);
+  color: var(--ink);
+}
+
+.room-offer small {
+  display: block;
+  margin-top: 10px;
+  color: var(--ink-2);
+  font-size: 14px;
+  text-wrap: balance;
+}
+
+/* ものさし */
+.room-ruler {
+  position: relative;
+  height: 96px;
+  margin: 0 calc(var(--edge) * -1);
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.room-ruler + .room-offer {
+  margin-top: 6px;
+}
+
+.room-ruler output {
+  position: absolute;
+  inset: 0 0 auto;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.room-ruler-window {
+  position: absolute;
+  inset: 34px 0 0;
+  overflow: hidden;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+  mask: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+}
+
+.room-strip {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  height: 100%;
+  will-change: transform;
+}
+
+.room-strip i {
+  position: absolute;
+  top: 8px;
+  width: 2px;
+  height: 13px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--ink) 26%, transparent);
+}
+
+.room-strip i[data-big] {
+  height: 22px;
+  background: color-mix(in srgb, var(--ink) 55%, transparent);
+}
+
+.room-strip b {
+  position: absolute;
+  top: 8px;
+}
+
+.room-strip b::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.room-strip em {
+  position: absolute;
+  top: 24px;
+  left: -40px;
+  width: 80px;
+  text-align: center;
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.room-needle {
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 3px;
+  height: 32px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--ink);
+  transform-origin: 50% 0;
+  transition: transform 0.3s var(--ease);
+}
+
+.room-ruler[data-held] .room-needle {
+  transform: scaleY(1.22);
+}
+
+/* ---- わたしの物 ---- */
+
+.room :is(.room-mine, .room-find) h1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 8px;
+  font-size: 34px;
+}
+
+.room-mine {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(14px + var(--above)) 12px calc(110px + var(--below));
+}
+
+.room-mine ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 0;
+  margin-top: 10px;
+}
+
+/* 少ない時は、大きく */
+.room-mine ul[data-few] {
+  grid-template-columns: 1fr;
+  gap: 4px 0;
+}
+
+.room-mine ul[data-few] canvas {
+  width: min(88%, 42dvh);
+  margin: 0 auto;
+}
+
+.room-tile {
+  display: block;
+  padding: 0 6px 14px;
+  border-radius: 26px;
+  text-align: center;
+  transition: transform 0.4s var(--ease);
+}
+
+.room-tile:active {
+  transform: scale(0.96);
+}
+
+.room-tile canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+
+.room-tile span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: -6px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.room-tile small {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 2px 6px;
+  white-space: nowrap;
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+/* 決めることがある物だけに、印 */
+.room-tile[data-waiting] small::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ff9f0a, #ff375f);
+}
+
+.room-empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 22px;
+  min-height: 60dvh;
+  color: var(--ink-2);
+  font-size: 20px;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* 見本の印 */
+.room-sample {
+  display: inline-block;
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--veil);
+  color: color-mix(in srgb, var(--ink-2), var(--ink) 20%);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+
+/* ---- 見つける ---- */
+
+.room-find h1 {
+  position: fixed;
+  top: calc(14px + var(--above));
+  left: 12px;
+  pointer-events: none;
+}
+
+.room-found {
+  position: fixed;
+  inset: auto 0 calc(104px + var(--below));
+  padding: 0 var(--edge);
+  text-align: center;
+  pointer-events: none;
+}
+
+.room-found h2 {
+  min-height: 1.16em;
+  font-size: 26px;
+}
+
+.room-found > p {
+  min-height: 1.45em;
+  margin-top: 6px;
+  color: var(--ink-2);
+}
+
+.room-found .room-maker {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  min-height: 0;
+  margin-top: 0;
+  font-size: 15px;
+}
+
+.room-maker button {
+  position: relative;
+  pointer-events: auto;
+  transition: color 0.2s;
+}
+
+/* 指で押せる広さ */
+.room-maker button::after {
+  content: '';
+  position: absolute;
+  inset: -11px -10px;
+}
+
+.room-maker button:active {
+  color: var(--ink);
+}
+
+.room-found .room-maker span {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.room-steps {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.room-steps > * {
+  pointer-events: auto;
+}
+
+/* 指で送れる画面では、となりへの印は、見えなくてよい（読み上げと、キーでは使える） */
+.room-steps .room-round:not(:focus-visible) {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.room-found > .room-key {
+  margin-top: 18px;
+  pointer-events: auto;
+}
+
+/* ---- 知らせ ---- */
+
+.room-bell {
+  position: fixed;
+  z-index: 6;
+  top: calc(12px + var(--above));
+  left: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.room-news {
+  overflow: hidden;
+  max-width: calc(100vw - 32px);
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 99px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+  animation: room-drop 0.7s var(--ease);
+}
+
+@keyframes room-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-130%);
+  }
+}
+
+/* ---- 紙：買う、くわしく、Ludion について ---- */
+
+.room-sheet {
+  position: fixed;
+  inset: auto 8px calc(8px + var(--below));
+  width: auto;
+  max-width: 560px;
+  max-height: calc(100dvh - 40px - var(--above));
+  margin: 0 auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 30px 26px 26px;
+  border: 0;
+  border-radius: 38px;
+  background: var(--paper);
+  color: inherit;
+  text-align: center;
+}
+
+.room-sheet:focus-visible,
+.room .room-sheet:focus-visible,
+.room-sheet .room-scroll:focus-visible {
+  outline: none;
+}
+
+.room-sheet[open] {
+  animation:
+    room-rise 0.6s var(--ease),
+    room-fresh 0.4s;
+}
+
+.room-sheet[data-leaving] {
+  animation: room-fall 0.28s ease-in forwards;
+}
+
+.room-sheet::backdrop {
+  background: rgb(0 0 0 / 0.22);
+  animation:
+    room-in 0.4s,
+    room-fresh 0.4s;
+}
+
+.room-sheet[data-leaving]::backdrop {
+  opacity: 0;
+  transition: opacity 0.28s;
+}
+
+@keyframes room-rise {
+  from {
+    transform: translateY(105%);
+  }
+}
+
+@keyframes room-fall {
+  to {
+    transform: translateY(105%);
+  }
+}
+
+.room-grip {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 30px;
+  touch-action: none;
+}
+
+.room-grip::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 9px;
+  width: 36px;
+  height: 5px;
+  margin-left: -18px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+
+.room-pay canvas {
+  display: block;
+  width: 210px;
+  height: 210px;
+  margin: -8px auto -10px;
+}
+
+.room-pay h2 {
+  font-size: 20px;
+}
+
+.room-price {
+  margin-top: 6px;
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.room-when {
+  color: var(--ink-2);
+}
+
+.room-pay dl {
+  margin-top: 18px;
+  border-bottom: 0.5px solid var(--line);
+  text-align: left;
+}
+
+:is(.room-pay, .room-part) dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px 0;
+  border-top: 0.5px solid var(--line);
+  font-size: 15px;
+}
+
+:is(.room-pay, .room-part) dt {
+  flex: none;
+  color: var(--ink-2);
+}
+
+:is(.room-pay, .room-part) dd {
+  text-align: right;
+}
+
+.room-pay .room-key {
+  width: 100%;
+  min-height: 54px;
+  margin-top: 22px;
+}
+
+.room-pay .room-key svg {
+  width: 28px;
+  height: 28px;
+  stroke-width: 2.4;
+}
+
+:is(.room, .room-sheet) [data-icon='done'] path {
+  stroke-dasharray: 1;
+  animation: room-tick 0.5s 0.05s var(--ease) both;
+}
+
+@keyframes room-tick {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+.room-pay small {
+  display: block;
+  margin-top: 14px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+/* 見つけるに出す紙：名前と1行は、買う人に見える所で、そのまま直す */
+.room-post input {
+  display: block;
+  width: 100%;
+  border-radius: 14px;
+  background: var(--field);
+  text-align: center;
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.room-post input:focus-visible {
+  outline: none;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.room-post input:nth-of-type(1) {
+  height: 52px;
+  padding: 0 14px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.room-post input:nth-of-type(2) {
+  height: 46px;
+  margin-top: 8px;
+  padding: 0 14px;
+}
+
+.room-post .room-price {
+  margin-top: 16px;
+  font-size: 30px;
+}
+
+.room-post .room-when {
+  font-size: 15px;
+}
+
+.room-facts {
+  text-align: left;
+}
+
+.room-facts h2 {
+  font-size: 26px;
+  overflow-wrap: anywhere;
+}
+
+.room-facts dl {
+  margin-top: 18px;
+}
+
+.room-facts dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px 0;
+  border-top: 0.5px solid var(--line);
+}
+
+.room-facts dt {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.room-facts dd {
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.room-facts section {
+  margin-top: 20px;
+}
+
+.room-facts h3 {
+  font-size: 15px;
+}
+
+.room .room-facts h3 {
+  letter-spacing: -0.011em;
+  line-height: 1.45;
+}
+
+.room-facts section p {
+  margin-top: 3px;
+  color: var(--ink-2);
+  font-size: 15px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.room-deeds {
+  display: grid;
+  margin-top: 22px;
+}
+
+.room-deeds > button {
+  min-height: 48px;
+  border-top: 0.5px solid var(--line);
+  text-align: left;
+  font-weight: 600;
+}
+
+.room-deeds > div {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.room-deeds > div > * {
+  flex: 1;
+}
+
+.room-deeds [role='alert'] {
+  margin-top: 12px;
+  font-weight: 600;
+}
+
+.room-about {
+  text-align: left;
+}
+
+.room-about > svg {
+  margin: 4px 0 18px;
+}
+
+.room .room-about > svg {
+  width: 40px;
+  height: 40px;
+}
+
+.room-about h2 {
+  font-size: 30px;
+}
+
+.room-about h2 span {
+  display: inline-block;
+}
+
+.room-about p {
+  margin-top: 14px;
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.room-about h2 + p {
+  color: var(--ink);
+  font-size: 17px;
+}
+
+:is(.room-about, .room-page footer) nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 min(22px, 4.2vw);
+}
+
+.room-about nav {
+  margin-top: 20px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--line);
+}
+
+:is(.room-about, .room-page footer) nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 15px;
+}
+
+/* ---- 自分の紙：高さを決めておき、中だけが動く ---- */
+
+.room-you {
+  height: min(900px, 100dvh - 56px - var(--above));
+  max-height: none;
+  overflow: hidden;
+  padding: 0;
+  text-align: left;
+}
+
+.room-you .room-grip {
+  z-index: 2;
+}
+
+.room-scroll {
+  height: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 34px 24px 30px;
+  scrollbar-width: none;
+  /* 上の取っ手の下で、字が消えていく */
+  -webkit-mask: linear-gradient(transparent 12px, #000 30px);
+  mask: linear-gradient(transparent 12px, #000 30px);
+}
+
+.room-list[data-back] {
+  animation:
+    room-from-left 0.5s var(--ease),
+    room-fresh 0.4s;
+}
+
+/* 住所の # の先へ、ブラウザが動かさないように */
+.room-part :is([id]) {
+  scroll-margin-top: 50vh;
+}
+
+.room-part {
+  animation:
+    room-from-right 0.5s var(--ease),
+    room-fresh 0.4s;
+}
+
+@keyframes room-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-36px);
+  }
+}
+
+@keyframes room-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(56px);
+  }
+}
+
+.room-face {
+  display: grid;
+  justify-items: center;
+  margin-bottom: 26px;
+  text-align: center;
+}
+
+.room-face :is(img, i) {
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.room-face i {
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 38px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.room-face h2 {
+  margin-top: 14px;
+  font-size: 26px;
+  overflow-wrap: anywhere;
+}
+
+.room-face p {
+  margin-top: 3px;
+  color: var(--ink-2);
+}
+
+/* 1行：左に名前、右に値。押すと進む行には、印 */
+.room-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  border-top: 0.5px solid var(--line);
+  text-align: left;
+}
+
+:is(a, button).room-row {
+  transition: opacity 0.2s;
+}
+
+:is(a, button).room-row:active {
+  opacity: 0.45;
+}
+
+.room-row > span {
+  flex: none;
+}
+
+.room-row > small {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 15px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.room-row > :is(svg, .room-switch, .room-other):last-child {
+  margin-left: auto;
+}
+
+.room-row > small + svg:last-child {
+  margin-left: 0;
+}
+
+.room-row > svg {
+  width: 18px;
+  height: 18px;
+  margin-right: -3px;
+  color: #b4b4b9;
+  stroke-width: 2.4;
+}
+
+.room-other {
+  display: inline-grid;
+  place-items: center;
+  min-height: 44px;
+  color: var(--ink-2);
+}
+
+.room-switch {
+  position: relative;
+  width: 52px;
+  height: 32px;
+  border-radius: 99px;
+  background: rgb(0 0 0 / 0.14);
+  transition: background 0.3s;
+}
+
+.room-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.2);
+  transition: transform 0.45s cubic-bezier(0.3, 1.35, 0.45, 1);
+}
+
+[aria-checked='true'] > .room-switch {
+  background: var(--ink);
+}
+
+[aria-checked='true'] > .room-switch::after {
+  transform: translateX(20px);
+}
+
+.room-list > section {
+  margin-top: 30px;
+}
+
+.room-sheet .room-list h3 {
+  padding-bottom: 8px;
+  color: var(--ink-2);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.room-list footer {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin-top: 30px;
+  padding-top: 24px;
+  border-top: 0.5px solid var(--line);
+}
+
+.room-list footer .room-key {
+  width: 100%;
+}
+
+.room-list footer a {
+  display: inline-grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 20px;
+  color: var(--ink-2);
+  font-size: 15px;
+}
+
+.room-part > header {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  margin: -14px -8px 14px;
+}
+
+.room-part > header h2 {
+  font-size: 19px;
+  text-align: center;
+}
+
+.room-part h3 {
+  margin-top: 8px;
+  font-size: 19px;
+}
+
+/* 説明の文の、すぐ下の見出し */
+.room-part > p:not([role]) + h3 {
+  margin-top: 26px;
+}
+
+.room-part :is(a, button).bg-site-primary {
+  width: 100%;
+  min-height: 54px;
+}
+
+.room-part div:has(> .bg-site-primary + [role='status']) {
+  display: grid;
+  justify-items: center;
+}
+
+.room-list h3 .room-sample {
+  margin-left: 10px;
+}
+
+/* これからのアカウントの見本 */
+.room-part[data-coming] {
+  display: grid;
+  gap: 16px;
+}
+
+.room-part[data-coming] > header {
+  margin-bottom: 4px;
+}
+
+.room-part[data-coming] > p {
+  color: var(--ink-2);
+}
+
+.room-part[data-coming] > .room-lead {
+  color: var(--ink);
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.16;
+}
+
+.room-part[data-coming] > .room-lead + p {
+  margin-top: -8px;
+}
+
+.room-part[data-coming] > .room-sample {
+  justify-self: start;
+}
+
+.room-part[data-coming] dd {
+  font-weight: 600;
+}
+
+.room-meter {
+  height: 14px;
+  margin-top: 10px;
+  border-radius: 99px;
+  background: rgb(0 0 0 / 0.08);
+}
+
+.room-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--ink);
+  animation: room-fill 1s 0.15s var(--ease) backwards;
+}
+
+@keyframes room-fill {
+  from {
+    width: 0;
+  }
+}
+
+/* 荷物に貼る札 */
+.room-label {
+  display: grid;
+  gap: 2px;
+  padding: 22px 24px;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.1),
+    0 14px 40px -12px rgb(0 0 0 / 0.22);
+}
+
+.room-label small {
+  margin-bottom: 8px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.room-label b {
+  margin-top: 12px;
+  font-size: 22px;
+}
+
+.room-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  aspect-ratio: 85.6 / 54;
+  padding: 22px 24px;
+  border-radius: 18px;
+  background: linear-gradient(150deg, #3a3a3f, #0c0c0e 62%);
+  color: #fff;
+  box-shadow: 0 18px 44px -14px rgb(0 0 0 / 0.5);
+}
+
+.room-card span {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+}
+
+/* ---- ふつうのページ：ログイン、退会、運営、サイトの情報 ---- */
+
+.room-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: calc(10px + var(--above)) 0 calc(20px + var(--below));
+}
+
+/* 戻る印は、上に浮いて残る */
+.room-page > header {
+  position: sticky;
+  z-index: 3;
+  top: calc(10px + var(--above));
+  height: 44px;
+  padding: 0 14px;
+  pointer-events: none;
+}
+
+.room-page > header > * {
+  pointer-events: auto;
+}
+
+.room-page > :is(main, footer) {
+  width: min(100%, 640px);
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.room-page > main {
+  flex: 1;
+  padding-top: 18px;
+  padding-bottom: 56px;
+}
+
+.room-page > footer {
+  display: flex;
+  align-items: center;
+  gap: 8px min(22px, 3.6vw);
+}
+
+.room-page nav:has(> .room-row) {
+  border-bottom: 0.5px solid var(--line);
+}
+
+/* ---- ふつうの部品：ページと、自分の紙 ---- */
+
+:is(.room-page, .room-you) :is(a, button).rounded-control {
+  height: auto;
+  min-height: 48px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 99px;
+  background-color: var(--veil);
+  text-align: center;
+  transition:
+    transform 0.3s var(--ease),
+    background-color 0.2s,
+    opacity 0.2s;
+}
+
+:is(.room-page, .room-you) :is(a, button).rounded-control:active {
+  transform: scale(0.97);
+}
+
+:is(.room-page, .room-you) :is(a, button).bg-site-primary {
+  background-color: #000;
+}
+
+:is(.room-page, .room-you) :is(a, button):disabled {
+  opacity: 0.4;
+}
+
+:is(.room-page, .room-you) :is(input, textarea, select).rounded-control {
+  min-height: 52px;
+  padding-inline: 16px;
+  border: 0;
+  background-color: var(--field);
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+
+:is(.room-page, .room-you) :is(input, textarea, select).rounded-control:focus-visible {
+  outline: none;
+  background-color: #fff;
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.room-page select.rounded-control {
+  appearance: none;
+  padding-right: 42px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236e6e73' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9.5l7 7 7-7'/%3E%3C/svg%3E");
+  background-position: right 15px center;
+  background-size: 16px;
+  background-repeat: no-repeat;
+}
+
+.room-page input[type='checkbox'] {
+  accent-color: #000;
+}
+
+/* 枠の箱は並べない。細い線で分ける */
+:is(.room-page, .room-you) li.rounded-control {
+  padding: 14px 0;
+  border: 0;
+  border-top: 0.5px solid var(--line);
+  border-radius: 0;
+}
+
+:is(.room-page, .room-you) ul:has(> li.rounded-control) {
+  gap: 0;
+}
+
+.room-only-read {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+button.room-only-read:focus-visible {
+  position: static;
+  width: auto;
+  height: auto;
+  margin-top: 14px;
+  padding: 12px 20px;
+  clip-path: none;
+  pointer-events: auto;
+}
+
+/* ---- 低い画面 ---- */
+
+@media (max-height: 700px) and (max-width: 899px) and (max-aspect-ratio: 5/4) {
+  .room {
+    --title-y: 50dvh;
+    --words: 276px;
+  }
+
+  .room[data-act='ruler key'] {
+    --words: 322px;
+  }
+
+  .room-found {
+    bottom: calc(88px + var(--below));
+  }
+}
+
+/* ---- PC：物は左に大きく、文は右に。ボタンは左のふちに、たてに並ぶ ---- */
+
+@media (min-width: 900px), (min-aspect-ratio: 5/4) {
+  :root[data-site='inside'] {
+    --say-h: 60px;
+  }
+
+  .room {
+    --title-y: 55dvh;
+    --title: clamp(32px, min(4.6vw, 9vh), 72px);
+    --title-gap: 40px;
+  }
+
+  .room-spot {
+    --side: min(64dvh, 50vw);
+  }
+
+  [data-view='find'] .room-spot {
+    --y: 47dvh;
+    --side: 74dvh;
+  }
+
+  [data-view='room'] .room-spot {
+    --x: 38.5vw;
+    --y: 49dvh;
+    --side: min(56vw, 86dvh);
+  }
+
+  .room-top {
+    top: 26px;
+    padding: 0 30px;
+  }
+
+  .room-mark {
+    grid-column: 1;
+    justify-self: start;
+  }
+
+  .room-mark > svg:not(.room-icon) {
+    width: 30px;
+    height: 30px;
+  }
+
+  .room-say {
+    padding-left: 28px;
+    font-size: 19px;
+    --low: calc(100dvh - var(--say-h) - 40px);
+  }
+
+  [data-view='room'] .room-say {
+    left: 38.5vw;
+    width: 440px;
+  }
+
+  [data-view='find'] .room-say {
+    --say-y: 24px;
+    width: min(420px, 36vw);
+    height: 48px;
+    font-size: 17px;
+  }
+
+  .room-hint {
+    left: 28px;
+  }
+
+  .room-say button {
+    width: 42px;
+    height: 42px;
+  }
+
+  [data-view='find'] .room-say button {
+    width: 34px;
+    height: 34px;
+  }
+
+  .room-tabs {
+    left: 28px;
+    bottom: auto;
+    top: 50%;
+    flex-direction: column;
+    transform: translateY(-50%);
+  }
+
+  .room-tabs a,
+  .room-lens {
+    width: 56px;
+    height: 56px;
+  }
+
+  .room-lens {
+    transform: translate(0, calc(var(--at) * 56px));
+  }
+
+  .room-tabs a::after,
+  .room-life::after {
+    content: attr(aria-label);
+    position: absolute;
+    left: calc(100% + 16px);
+    padding: 7px 13px;
+    border-radius: 99px;
+    background: var(--ink);
+    color: var(--on-ink);
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateX(-6px);
+    transition:
+      opacity 0.2s,
+      transform 0.4s var(--ease);
+    pointer-events: none;
+  }
+
+  .room-tabs a:hover {
+    color: var(--ink);
+  }
+
+  .room-life::after {
+    left: auto;
+    right: calc(100% + 12px);
+    transform: translateX(6px);
+  }
+
+  :is(.room-tabs a, .room-life):is(:hover, :focus-visible)::after {
+    opacity: 1;
+    transform: none;
+  }
+
+  .room-name {
+    position: fixed;
+    left: 62vw;
+    right: 40px;
+    top: calc(50% - 128px);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .room-title {
+    text-align: left;
+    color: var(--ink-2);
+    font-size: 17px;
+    font-weight: 500;
+  }
+
+  .room-name .room-sample {
+    padding: 3px 10px;
+    background: var(--veil);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .room-top > .room-round:last-child {
+    grid-column: 3;
+  }
+
+  .room-life {
+    right: 84px;
+    top: 26px;
+  }
+
+  .room-place {
+    inset: calc(50% - 92px) 40px auto 62vw;
+    padding: 0;
+    text-align: left;
+  }
+
+  .room-big {
+    font-size: clamp(36px, 3.25vw, 54px);
+  }
+
+  .room-sub {
+    margin-top: 12px;
+    font-size: 19px;
+  }
+
+  .room-act {
+    margin-top: 30px;
+  }
+
+  .room-ruler {
+    width: min(400px, 100%);
+    margin: 0;
+  }
+
+  .room-strip,
+  .room-needle {
+    left: 2px;
+  }
+
+  .room-ruler-window {
+    -webkit-mask: linear-gradient(90deg, #000 88%, transparent);
+    mask: linear-gradient(90deg, #000 88%, transparent);
+  }
+
+  .room-ruler + .room-offer {
+    margin-top: 18px;
+  }
+
+  .room-key {
+    min-height: 54px;
+    padding: 0 32px;
+  }
+
+  .room-mine {
+    padding: 96px max(120px, calc(50vw - 540px)) 60px;
+  }
+
+  .room :is(.room-mine, .room-find) h1 {
+    padding: 0 20px;
+    font-size: 48px;
+  }
+
+  .room-mine ul {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 30px 0;
+    margin-top: 26px;
+  }
+
+  .room-mine ul[data-few] {
+    grid-template-columns: repeat(auto-fit, minmax(300px, 400px));
+  }
+
+  .room-mine ul[data-few] canvas {
+    width: 100%;
+  }
+
+  .room-tile span {
+    font-size: 17px;
+  }
+
+  .room-tile small {
+    font-size: 14px;
+  }
+
+  .room-find h1 {
+    left: max(120px, calc(50vw - 540px));
+    top: 96px;
+  }
+
+  .room-found {
+    bottom: 7dvh;
+  }
+
+  .room-found h2 {
+    font-size: 34px;
+  }
+
+  .room-found > p {
+    font-size: 19px;
+  }
+
+  .room-found .room-maker {
+    font-size: 17px;
+  }
+
+  .room-steps .room-round:not(:focus-visible) {
+    position: static;
+    clip-path: none;
+  }
+
+  .room-sheet {
+    inset: 0;
+    width: 420px;
+    height: fit-content;
+    margin: auto;
+  }
+
+  .room-grip {
+    display: none;
+  }
+
+  .room-you {
+    width: 440px;
+    height: min(720px, 100dvh - 80px);
+  }
+
+  .room-scroll {
+    padding: 38px 34px 34px;
+  }
+
+  .room-part > header {
+    margin: -14px -14px 16px;
+  }
+
+  @keyframes room-rise {
+    from {
+      opacity: 0;
+      transform: translateY(26px) scale(0.97);
+    }
+  }
+
+  @keyframes room-fall {
+    to {
+      opacity: 0;
+      transform: translateY(14px) scale(0.98);
+    }
+  }
+}
+
+@media (min-width: 900px) {
+  .room-page > header {
+    position: fixed;
+    top: 26px;
+    padding: 0 30px;
+  }
+
+  .room-page > main {
+    padding-top: 76px;
+  }
+
+  .room-page main h1 {
+    font-size: 44px;
+  }
+}
+
+/* 背の低いスマホ */
+@media (max-height: 600px) and (max-aspect-ratio: 5/4) {
+  [data-view='find'] .room-spot {
+    --y: calc(38dvh + 10px);
+    --side: min(94vw, 50dvh);
+  }
+}
+
+/* 横に持ったスマホ */
+@media (max-height: 520px) and (min-aspect-ratio: 5/4) {
+  .room {
+    --title-y: 46dvh;
+    --title-gap: 16px;
+  }
+
+  [data-view='home'] .room-spot {
+    --y: 25dvh;
+    --side: 52dvh;
+  }
+
+  .room-top,
+  .room-life {
+    top: 14px;
+  }
+
+  .room-name {
+    top: calc(50% - 118px);
+  }
+
+  [data-view='find'] .room-say {
+    --say-y: 14px;
+    width: 260px;
+    left: calc(50% + 40px);
+  }
+
+  [data-view='find'] .room-spot {
+    --y: 39dvh;
+    --side: 62dvh;
+  }
+
+  [data-view='room'] .room-spot {
+    --y: 42dvh;
+  }
+
+  .room-mine {
+    padding-top: 20px;
+  }
+
+  .room :is(.room-mine, .room-find) h1 {
+    font-size: 26px;
+  }
+
+  .room-find h1 {
+    top: 20px;
+  }
+
+  .room-found {
+    bottom: 16px;
+  }
+
+  .room-found h2 {
+    font-size: 22px;
+  }
+
+  .room-found > p {
+    margin-top: 2px;
+    font-size: 15px;
+  }
+
+  .room-steps {
+    margin-top: 10px;
+  }
+
+  .room-found .room-key {
+    min-height: 44px;
+  }
+
+  .room-mine ul {
+    margin-top: 6px;
+  }
+
+  .room-big {
+    font-size: 28px;
+  }
+
+  .room-sub {
+    font-size: 16px;
+  }
+
+  .room-act {
+    margin-top: 16px;
+  }
+
+  [data-view='room'] .room-say {
+    width: 320px;
+  }
+
+  .room-pay canvas {
+    width: 130px;
+    height: 130px;
+  }
+
+  .room-pay .room-key {
+    margin-top: 12px;
+  }
+}
+
+@media (hover: hover) {
+  .room-key:hover,
+  .room-say button[type='submit']:hover {
+    background: var(--ink-over);
+  }
+
+  .room-key[data-quiet]:hover {
+    background: rgb(0 0 0 / 0.1);
+  }
+
+  [data-view='find'] .room-say button:hover {
+    background: none;
+    color: var(--ink);
+  }
+
+  .room-tile:hover {
+    transform: scale(1.03);
+  }
+
+  .room-maker button:hover {
+    color: var(--ink);
+  }
+
+  :is(a, button).room-row:hover > svg,
+  .room-other:hover,
+  .room-list footer a:hover {
+    color: var(--ink);
+  }
+
+  :is(.room-page, .room-you) :is(a, button).rounded-control:hover {
+    background-color: rgb(0 0 0 / 0.1);
+  }
+
+  :is(.room-page, .room-you) :is(a, button).bg-site-primary:hover {
+    background-color: var(--ink-over);
+  }
+
+  :is(.room-about, .room-page footer) nav a:hover {
+    text-decoration: underline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.room, .room-page, .room-sheet),
+  :is(.room, .room-page, .room-sheet) :is(*, *::before, *::after) {
+    animation-duration: 0.01s !important;
+    transition-duration: 0.01s !important;
+  }
+
+  .room-sheet::backdrop {
+    animation-duration: 0.01s, 0.4s;
+    transition-duration: 0.01s;
+  }
+
+  /* 動きはなくしても、2度目を受けない間は残す */
+  .room .room-stage,
+  .room .room-top > *,
+  .room .room-say button,
+  .room .room-offer,
+  .room .room-deeds > div {
+    animation-duration: 0.4s !important;
+  }
+
+  .room-sheet[open],
+  .room-sheet .room-part,
+  .room-sheet .room-list[data-back] {
+    animation-duration: 0.01s, 0.4s !important;
+  }
+}

@@ -11,25 +11,23 @@ import { errorType, logError, routeKind } from './log';
 import { isLoginNavigation, loginPageWithError } from './loginFlow';
 import { me } from './me';
 import {
+  moveTo,
   renderAboutPage,
   renderAccountPage,
-  renderHubPage,
+  renderFindPage,
+  renderHomePage,
   renderLoginPage,
-  renderMadeItemPage,
   renderMadePage,
-  renderMakePage,
+  renderMinePage,
   renderNotFound,
   renderOpsPage,
   renderPrivacyPage,
   renderProductPage,
   renderProductsAdminPage,
-  renderProductsPage,
   renderRequestPage,
-  renderRequestsPage,
   renderSignupPage,
   renderTermsPage,
   renderWantsPage,
-  renderWelcomePage,
 } from './pages';
 import { passkey } from './passkey';
 import { rateLimit } from './rateLimit';
@@ -88,14 +86,14 @@ app.get('/sitemap.xml', renderSitemap);
 /** 画面。日本語は言語のない道、英語は /en の下。描き方は同じで、言語は道から決まる。 */
 const PAGES: [path: string, render: (c: Context<App>) => Response | Promise<Response>][] = [
   ['/', renderHome],
-  ['/welcome', renderWelcomePage],
-  ['/home', renderHubPage],
-  ['/make', renderMakePage],
-  ['/requests', renderRequestsPage],
+  ['/home', renderHomePage],
+  ['/requests', renderMinePage],
   ['/requests/:id', renderRequestPage],
-  ['/made', renderMadePage],
-  ['/made/:slug', renderMadeItemPage],
-  ['/products', renderProductsPage],
+  ['/made', renderFindPage],
+  ['/made/:slug', renderMadePage],
+  ['/welcome', moveTo('/')],
+  ['/make', moveTo('/')],
+  ['/products', moveTo('/made')],
   ['/products/:id', renderProductPage],
   ['/login', renderLoginPage],
   ['/signup', renderSignupPage],

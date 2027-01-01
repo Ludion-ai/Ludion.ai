@@ -1,9 +1,8 @@
 // 準備中のサーバー（SITE_MODE が "soon"）。
 // - 運営でない人：準備中のページ、決まりのページ、ログイン、退会だけ。ほかは / へ移すか 503
-// - 運営：中の画面（ハブ、入口、作る、商品、運営の画面）
+// - 運営：中の画面（作る、わたしの物、見つける、アカウント、運営の画面）。見本の流れは samples.soon.spec.ts
 // 欲しい物の欄は want.soon.spec.ts、道の決まりは routes.rules.spec.ts
 
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,6 +10,8 @@ import { PEOPLE } from '../scripts/people.mjs';
 import { copy } from '../src/copy';
 import { copyEn } from '../src/copy.en';
 import { keepLocal, loginAs } from './people';
+import { runAxe } from './screen';
+import { act, bar, big, withoutStage } from './room';
 import { ownOrigin, Visitor } from './visitor';
 import { d1 } from './db';
 
@@ -200,32 +201,33 @@ test.describe('準備中（運営でない人）', () => {
 // ---------------------------------------------------------------- 運営：中の画面（欲しい物の一覧と CSV は want.soon.spec.ts）
 
 test.describe('運営', () => {
-  test('運営には中の画面が見える：ハブ、入口、作る、商品、運営の画面', async ({ page }) => {
+  test.beforeEach(async ({ page }) => {
+    await withoutStage(page);
+  });
+
+  test('運営には中の画面が見える：作る、わたしの物、見つける、アカウント、運営の画面。共有のキャッシュに置かない', async ({ page }) => {
     const operator = await visitorOf('operator');
-    // ログインした人の / は、ハブへ移る。入口は /welcome で読める
-    const root = await operator.fetch('/');
-    expect(root.status).toBe(302);
-    expect(root.headers.get('location')).toBe('/home');
-    expect(root.headers.get('Cache-Control')).toBe('private, no-store');
-    expect((await operator.fetch('/en')).headers.get('location')).toBe('/en/home');
-    const hub = await html(operator, '/home');
-    expect(hub.response.status).toBe(200);
-    // 本人だけのページには、ログインした人の印が付く（帯を、読みこむ前から出すため）
-    expect(hub.body).toContain('<html data-site="inside" data-signed="1" lang="ja">');
-    expect(hub.body).toContain('data-hub');
-    expect(hub.body).toContain(`<title>${copy.site.hub.pageTitle}</title>`);
-    // ハブの HTML に、その人の物を入れない（名前も、頼んだ物も、載った後に API で読む）
-    expect(hub.body).not.toContain(PEOPLE.operator.handle);
-    const home = await html(operator, '/welcome');
-    expect(home.response.status).toBe(200);
-    expect(home.body).toContain('<html data-site="inside" lang="ja">');
-    expect(home.body).toContain('data-landing');
-    expect(home.body).toContain(`<title>${copy.site.landing.pageTitle}</title>`);
-    expect(home.response.headers.get('Cache-Control')).toBe('private, no-store');
-    for (const path of ['/home', '/welcome', '/make', '/products', '/admin', '/admin/wants', '/admin/products', '/en/home', '/en/welcome', '/en/make', '/en/products']) {
+    for (const [path, to] of [
+      // ログインした人の / は、/home へ移る
+      ['/', '/home'],
+      ['/en', '/en/home'],
+      // 前の形の道は、今の画面へ
+      ['/welcome', '/'],
+      ['/make', '/'],
+      ['/products', '/made'],
+      ['/en/products', '/en/made'],
+    ] as const) {
+      const response = await operator.fetch(path);
+      expect(response.status, path).toBe(302);
+      expect(response.headers.get('location'), path).toBe(to);
+      expect(response.headers.get('Cache-Control'), path).toBe('private, no-store');
+    }
+    for (const path of ['/home', '/requests', '/made', '/made/lamp', '/account', '/admin', '/admin/wants', '/admin/products', '/en/home', '/en/requests', '/en/made', '/en/account']) {
       const { response, body } = await html(operator, path);
       expect(response.status, path).toBe(200);
       expect(body, path).toContain('data-site="inside"');
+      // HTML に、その人の物を入れない（名前も、頼んだ物も、載った後に API で読む）
+      expect(body, path).not.toContain(PEOPLE.operator.handle);
       // 運営だけに出す中身を、共有のキャッシュに置かない
       expect(response.headers.get('Cache-Control'), path).toBe('private, no-store');
     }
@@ -235,188 +237,72 @@ test.describe('運営', () => {
 
     await signIn(page, operator);
     await page.goto('/');
-    await expect(page).toHaveURL(/\/home$/);
-    await expect(page.locator('[data-hub] h1')).toBeVisible();
-    // 主な動作は1つ：欄に書いて送ると、その文を持って作る場所へ
-    const composer = page.locator('[data-hub] [data-composer]').first();
-    await composer.getByRole('textbox').fill('机の上の小さな明かり');
-    await composer.getByRole('button', { name: copy.site.landing.start }).click();
-    await expect(page).toHaveURL(/\/make$/);
-    await expect(page.locator('[data-make] h1')).toBeVisible();
-    await expect(page.locator('[data-make] textarea[name="want"]')).toHaveValue('机の上の小さな明かり');
-    await page.getByRole('navigation').getByRole('link', { name: copy.site.nav.products }).click();
-    await expect(page).toHaveURL(/\/products$/);
-    await expect(page.locator('[data-products]')).toBeVisible();
-    await page.locator('[data-ops-link]').click();
-    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page).toHaveURL('/home');
+    await expect(page.locator('h1')).toHaveText(copy.room.home.title);
+    // 運営の画面へは、自分の紙から
+    await page.getByRole('link', { name: copy.room.account, exact: true }).click();
+    await page.getByRole('dialog', { name: copy.account.heading }).getByRole('link', { name: copy.room.you.ops }).click();
+    await expect(page).toHaveURL('/admin');
     await expect(page.locator('[data-site-mode]')).toHaveAttribute('data-site-mode', 'soon');
-  });
-
-  test('作る場所：1つずつ聞いて、確かめてから送る。控えは、この端末にだけ残る', async ({ page }) => {
-    const mark = `soon-make-${Date.now()}`;
-    const text = copy.site.make;
-    const form = copy.soon.want;
-    const carrying: string[] = [];
-    page.on('request', (request) => {
-      if (request.url().includes(mark) || (request.postData() ?? '').includes(mark)) carrying.push(`${request.method()} ${new URL(request.url()).pathname}`);
-    });
-    await signIn(page, await visitorOf('operator'));
-    await page.goto('/make');
-    const make = page.locator('[data-make]');
-    const next = make.getByRole('button', { name: text.next });
-
-    // 1：欲しい物。空のままでは進まない。主な動作のボタンは1つ
-    await expect(make).toHaveAttribute('data-step', 'want');
-    await expect(make.locator('[data-progress]')).toHaveText(text.progress(1, 4));
-    await expect(make.locator('button[type="submit"]')).toHaveCount(1);
-    // 注文にならないことは、送る段（4）で1回だけ言う
-    await expect(make.locator('[data-make-note]')).toHaveCount(0);
-    await next.click();
-    await expect(make.getByRole('alert')).toHaveText(form.errors.want);
-    await make.getByLabel(form.want).fill(`${mark} 犬の首輪の灯り`);
-    await next.click();
-
-    // 2：今はどうしているか（選ばなくても進める）。題へフォーカスが移る
-    await expect(make).toHaveAttribute('data-step', 'now');
-    await expect(make.getByRole('heading', { level: 1 })).toBeFocused();
-    await make.getByRole('radio', { name: form.nowDoingOptions.substitute }).check();
-    await make.getByLabel(form.why).fill('夜の散歩で見えない');
-    // 戻っても、書いたものは残る
-    await make.getByRole('button', { name: text.back }).click();
-    await expect(make.getByLabel(form.want)).toHaveValue(`${mark} 犬の首輪の灯り`);
-    await next.click();
-    await expect(make.getByRole('radio', { name: form.nowDoingOptions.substitute })).toBeChecked();
-    await next.click();
-
-    // 3：値段。数字でなければ、その場で知らせる
-    await expect(make).toHaveAttribute('data-step', 'price');
-    await make.getByLabel(form.price).fill('たくさん');
-    await next.click();
-    await expect(make.getByRole('alert')).toHaveText(form.errors.price);
-    await make.getByLabel(form.price).fill('3,500');
-    await make.getByLabel(form.x).fill('@make_person');
-    await next.click();
-
-    // 4：確かめる。ここまで、何も送っていない
-    await expect(make).toHaveAttribute('data-step', 'confirm');
-    expect(d1(`SELECT id FROM wants WHERE want LIKE '${mark}%'`)).toHaveLength(0);
-    const summary = make.locator('[data-summary]');
-    await expect(summary).toContainText(`${mark} 犬の首輪の灯り`);
-    await expect(summary).toContainText(form.nowDoingOptions.substitute);
-    await expect(summary).toContainText('夜の散歩で見えない');
-    await expect(summary).toContainText(copy.wants.yen(3500));
-    await expect(summary).toContainText('@make_person');
-    await expect(make.locator('[data-make-note]')).toContainText(text.note);
-    await make.getByRole('button', { name: form.submit }).click();
-
-    // 送った後：お礼と、この端末の控え。主な動作は「商品を見る」
-    await expect(make).toHaveAttribute('data-step', 'done');
-    await expect(make.getByRole('status')).toHaveText(form.thanks);
-    await expect(make.getByRole('link', { name: text.done.seeProducts })).toHaveAttribute('href', '/products');
-    const rows = d1<Record<string, unknown>>(`SELECT * FROM wants WHERE want LIKE '${mark}%'`);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ want: `${mark} 犬の首輪の灯り`, why: '夜の散歩で見えない', now_doing: 'substitute', price_yen: 3500, x_handle: 'make_person', lang: 'ja' });
-    // 中に入れる人がログインして送った物には、その人の id だけが付く。名前は、ほかの列に入らない
-    const { user_id: owner, ...rest } = rows[0];
-    expect(owner).toBe(`soon-user-${PEOPLE.operator.handle}`);
-    expect(JSON.stringify(rest)).not.toContain(PEOPLE.operator.handle);
-    // 中身を持った要求は、POST /api/want の1つだけ（URL にも、ほかの所にも出さない）
-    expect(carrying).toEqual(['POST /api/want']);
-
-    // 控えは読み直しても残る（この端末のブラウザの中）。Worker の HTML には入っていない
-    await page.reload();
-    const record = page.locator('[data-sent]');
-    await expect(record.locator('[data-sent-item]').first()).toContainText(`${mark} 犬の首輪の灯り`);
-    await expect(record.locator('[data-sent-item]').first()).toContainText(copy.wants.yen(3500));
-    expect(await (await page.request.get('/make')).text()).not.toContain(mark);
-    // 消せる
-    await record.getByRole('button', { name: text.sent.clear }).click();
-    await expect(page.locator('[data-sent]')).toHaveCount(0);
-    expect(await page.evaluate(() => localStorage.getItem('ld-sent-wants'))).toBeNull();
-    // サーバーの行は、そのまま（控えを消しても、送った物は取り消さない）
-    expect(d1(`SELECT id FROM wants WHERE want LIKE '${mark}%'`)).toHaveLength(1);
-  });
-
-  test('作る場所（英語）：英語で聞き、言語は en で置く', async ({ page }) => {
-    const mark = `soon-make-en-${Date.now()}`;
-    const text = copyEn.site.make;
-    await signIn(page, await visitorOf('operator'));
-    await page.goto('/en/make');
-    const make = page.locator('[data-make]');
-    await make.getByLabel(copyEn.soon.want.want).fill(`${mark} a tiny desk clock`);
-    for (let step = 0; step < 3; step += 1) await make.getByRole('button', { name: text.next }).click();
-    await expect(make.locator('[data-summary]')).toContainText(text.none);
-    await make.getByRole('button', { name: copyEn.soon.want.submit }).click();
-    await expect(make.getByRole('status')).toHaveText(copyEn.soon.want.thanks);
-    expect(d1<Record<string, unknown>>(`SELECT * FROM wants WHERE want LIKE '${mark}%'`)[0]).toMatchObject({ lang: 'en', why: null, now_doing: null, price_yen: null, x_handle: null });
   });
 
   test('準備中のページから、アカウント、ログインと進むと、運営は中に入る', async ({ page }) => {
     await page.context().addCookies([{ name: 'fake_user', value: PEOPLE.operator.login, url: FAKE_GITHUB }]);
     await page.goto('/');
     await expect(page.locator('[data-want]')).toBeVisible();
-    await expect(page.locator('[data-landing]')).toHaveCount(0);
+    await expect(page.locator('.room')).toHaveCount(0);
     await page.getByRole('contentinfo').getByRole('link', { name: copy.soon.account }).click();
     await expect(page).toHaveURL(/\/login\?next=/);
     await page.getByRole('link', { name: copy.login.github }).click();
-    await expect(page).toHaveURL(/\/account$/);
-    // アカウントのページも、運営には中の形で出る。ログインしたので、道は「ログインした人の帯」に出る
-    await expect(page.getByRole('navigation', { name: copy.site.nav.dock }).getByRole('link', { name: copy.site.nav.make })).toBeVisible();
-    await page.getByRole('link', { name: copy.brand }).first().click();
-    await expect(page).toHaveURL(/\/home$/);
-    await expect(page.locator('[data-hub] h1')).toBeVisible();
+    // アカウントも、運営には中の形で出る：はじめの画面の上の、自分の紙
+    await expect(page).toHaveURL('/account');
+    await expect(page.getByRole('dialog', { name: copy.account.heading })).toContainText(PEOPLE.operator.handle);
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL('/home');
+    await expect(page.locator('h1')).toHaveText(copy.room.home.title);
     await expect(page.locator('[data-want]')).toHaveCount(0);
   });
 
-  test('運営の画面から商品を置く：棚、LP、運営の入口の数に出る', async ({ page }) => {
+  test('運営の画面から商品を置く：見つけると、運営の入口の数に出る', async ({ page }) => {
     const operator = await visitorOf('operator');
     const id = `e2e-form-${Date.now()}`;
-    const text = copy.site.ops.form;
+    const name = `画面から置いた時計 ${id}`;
+    const text = copy.ops.form;
     await signIn(page, operator);
+    // 見本は出さず、本当に置いた物だけを見る
+    await page.addInitScript(() => localStorage.setItem('ld-show-samples', '0'));
     await page.goto('/admin/products');
     const form = page.locator('[data-product-form="new"]');
     await form.getByLabel(text.id).fill(id);
-    await form.getByLabel(text.name, { exact: true }).fill('画面から置いた時計');
+    await form.getByLabel(text.name, { exact: true }).fill(name);
     await form.getByLabel(text.tagline, { exact: true }).fill('机の上で時を知る');
     await form.getByLabel(text.price).fill('6200');
     await form.getByLabel(text.nameEn).fill('A clock placed from the page');
     await form.getByRole('checkbox', { name: text.listed }).check();
     await form.getByRole('button', { name: text.save }).click();
-    await expect(page.locator(`[data-product-row="${id}"]`)).toContainText('画面から置いた時計');
+    await expect(page.locator(`[data-product-row="${id}"]`)).toContainText(name);
     await expect(page.locator(`[data-product-row="${id}"]`)).toContainText(text.listedMark);
-    expect(d1<Record<string, unknown>>(`SELECT * FROM products WHERE id = '${id}'`)[0]).toMatchObject({ name: '画面から置いた時計', tagline: '机の上で時を知る', price_yen: 6200, name_en: 'A clock placed from the page', status: 'listed' });
+    expect(d1<Record<string, unknown>>(`SELECT * FROM products WHERE id = '${id}'`)[0]).toMatchObject({ name, tagline: '机の上で時を知る', price_yen: 6200, name_en: 'A clock placed from the page', status: 'listed' });
 
+    const found = page.locator('.room-found h2');
     try {
-      // 棚と、LP の「棚にある物」
-      await page.goto('/products');
-      await expect(page.locator(`[data-product="${id}"]`)).toContainText('画面から置いた時計');
-      await expect(page.locator(`[data-product="${id}"]`)).toContainText(copy.site.products.price(6200));
-      const listed = d1<{ id: string }>(`SELECT id FROM products WHERE status = 'listed' ORDER BY sort, id`).map((row) => row.id);
-      // 入口（/welcome）に、棚が出る
-      await page.goto('/welcome');
-      const shelf = page.locator('[data-landing] [data-shelf]');
-      await expect(shelf.getByRole('link', { name: copy.site.landing.shelf.all })).toHaveAttribute('href', '/products');
-      // 出すのは、棚の先頭の3つまで
-      await expect(shelf.locator('li')).toHaveCount(Math.min(3, listed.length));
-      if (listed.indexOf(id) < 3) await expect(shelf).toContainText('画面から置いた時計');
-      // ハブ（/ から移る）には、棚を並べない（行き先の「商品」にある）
-      await page.goto('/');
-      await expect(page.locator('[data-hub]')).toBeVisible();
-      await expect(page.locator('[data-hub] [data-shelf]')).toHaveCount(0);
+      await page.goto('/made');
+      await bar(page).fill(id);
+      await expect(found).toHaveText(name);
       // 運営の入口の数
       const counts = d1<{ wants: number; listed: number; drafts: number }>(
         `SELECT (SELECT COUNT(*) FROM wants) AS wants, (SELECT COUNT(*) FROM products WHERE status = 'listed') AS listed, (SELECT COUNT(*) FROM products WHERE status <> 'listed') AS drafts`,
       )[0];
       await page.goto('/admin');
-      await expect(page.locator('[data-count="products"]')).toHaveText(copy.site.ops.counts.products(counts.listed, counts.drafts));
-      await expect(page.locator('[data-count="wants"]')).toHaveText(copy.site.ops.counts.wants(counts.wants));
+      await expect(page.locator('[data-count="products"]')).toHaveText(copy.ops.counts.products(counts.listed, counts.drafts));
+      await expect(page.locator('[data-count="wants"]')).toHaveText(copy.ops.counts.wants(counts.wants));
     } finally {
-      // ほかのテストと絵のために、棚から下ろしておく（行は消さない）
-      expect((await operator.post('/api/review/products', { id, name: '画面から置いた時計', status: 'draft' })).status).toBe(200);
+      // ほかのテストのために、棚から下ろしておく（行は消さない）
+      expect((await operator.post('/api/review/products', { id, name, status: 'draft' })).status).toBe(200);
     }
-    await page.goto('/welcome');
-    await expect(page.locator('[data-landing]')).toBeVisible();
-    await expect(page.locator('[data-landing]')).not.toContainText('画面から置いた時計');
+    await page.goto('/made');
+    await bar(page).fill(id);
+    await expect(found).toHaveText(copy.room.find.none);
   });
 
   test('商品の棚：運営が置いたものだけが並ぶ。下書きは見えない。英語は英語の名前', async ({ page }) => {
@@ -431,13 +317,13 @@ test.describe('運営', () => {
     expect((await operator.post('/api/review/products', draft, 'https://example.com')).status).toBe(403);
 
     expect((await operator.post('/api/review/products', draft)).status).toBe(200);
-    expect((await html(operator, '/products')).body).not.toContain(id);
+    expect((await html(operator, '/made')).body).not.toContain(id);
     expect((await operator.fetch(`/products/${id}`)).status).toBe(404);
     const all = (await (await operator.fetch('/api/review/products')).json()) as { products: { id: string; status: string }[] };
     expect(all.products.find((product) => product.id === id)?.status).toBe('draft');
 
     expect((await operator.post('/api/review/products', { ...draft, status: 'listed' })).status).toBe(200);
-    const shelf = await html(operator, '/products');
+    const shelf = await html(operator, '/made');
     expect(shelf.body).toContain(`/products/${id}`);
     expect(shelf.body).toContain('試しの照明');
     const english = await html(operator, `/en/products/${id}`);
@@ -446,19 +332,22 @@ test.describe('運営', () => {
 
     await signIn(page, operator);
     await page.goto(`/products/${id}`);
-    await expect(page.locator('[data-product-page] h1')).toHaveText('試しの照明');
+    await expect(big(page)).toHaveText('試しの照明');
     // まだ買えないことを、はっきり書く。注文や支払いのボタンはない
-    await expect(page.locator('[data-not-yet]')).toBeVisible();
-    await expect(page.locator('[data-product-page] b')).toHaveCount(0);
-    await expect(page.locator('[data-product-page]')).toContainText('<b>太字ではない</b>');
+    await expect(act(page)).toContainText(copy.room.shown.notYet);
+    await expect(act(page).getByRole('button')).toHaveText([copy.room.shown.ask]);
+    await page.getByRole('button', { name: copy.room.more }).click();
+    const facts = page.getByRole('dialog', { name: copy.room.more });
+    await expect(facts).toContainText('<b>太字ではない</b>');
+    await expect(facts.locator('b')).toHaveCount(0);
 
     // 運営の画面で棚から下ろす（消すボタンはない）
     await page.goto('/admin/products');
     const row = page.locator(`[data-product-row="${id}"]`);
-    await row.getByRole('button', { name: copy.site.ops.form.edit }).click();
+    await row.getByRole('button', { name: copy.ops.form.edit }).click();
     await row.getByRole('checkbox').uncheck();
-    await row.getByRole('button', { name: copy.site.ops.form.save }).click();
-    await expect(row.getByRole('status')).toHaveText(copy.site.ops.form.saved);
+    await row.getByRole('button', { name: copy.ops.form.save }).click();
+    await expect(row.getByRole('status')).toHaveText(copy.ops.form.saved);
     expect(d1<{ status: string }>(`SELECT status FROM products WHERE id = '${id}'`)[0].status).toBe('draft');
     expect((await operator.fetch(`/products/${id}`)).status).toBe(404);
   });
@@ -474,11 +363,7 @@ test.describe('見た目の決まり（準備中のページと、中の画面�
   async function check(page: Page, path: string, width: number) {
     await page.goto(path);
     await expect(page.locator('h1'), `${width} ${path}`).toHaveCount(1);
-    const { violations } = await new AxeBuilder({ page }).analyze();
-    const blocking = violations
-      .filter((v) => v.impact === 'critical' || v.impact === 'serious')
-      .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
-    expect(blocking, `${width} ${path}`).toEqual([]);
+    expect(await runAxe(page), `${width} ${path}`).toEqual([]);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, `${width} ${path}`).toBeLessThanOrEqual(0);
   }
@@ -492,10 +377,12 @@ test.describe('見た目の決まり（準備中のページと、中の画面�
       for (const path of ['/', '/en', '/login', '/privacy']) await check(page, path, width);
     });
 
-    test(`幅${width}：中の画面（ハブ、入口、作る、商品、運営の画面、アカウント）`, async ({ page }) => {
+    test(`幅${width}：中の画面（作る、わたしの物、見つける、運営の画面、アカウント、退会）`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await withoutStage(page);
       await page.setViewportSize({ width, height });
       await signIn(page, await visitorOf('operator'));
-      for (const path of ['/', '/en', '/welcome', '/en/welcome', '/make', '/en/make', '/products', '/admin', '/admin/wants', '/admin/products', '/account']) {
+      for (const path of ['/home', '/en/home', '/requests', '/en/requests', '/made', '/en/made', '/admin', '/admin/wants', '/admin/products', '/account', '/account/delete']) {
         await check(page, path, width);
       }
     });

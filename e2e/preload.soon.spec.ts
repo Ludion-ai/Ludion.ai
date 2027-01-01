@@ -39,7 +39,7 @@ test('準備中のページの英語：英語の文字だけを読む', async ({
 
 test('運営の中のページ：中の形の分だけを読む。準備中の形の JS は読まない', async ({ page }) => {
   await signInOperator(page);
-  const { html, scripts, errors, reactAtLoad } = await openCounting(page, '/welcome');
+  const { html, scripts, errors, reactAtLoad } = await openCounting(page, '/home');
   expect(html).toContain('data-site="inside"');
   const later = laterFilesOf(html);
   expect(loadedFrom(later, 'site-inside')).toHaveLength(1);

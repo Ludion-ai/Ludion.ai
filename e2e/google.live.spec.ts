@@ -1,13 +1,13 @@
 // Google のログイン。手元の偽の Google（scripts/fake-google.mjs）で通す。
 // 1つのテストごとに別の人でログインするので、互いの行に触らない。
 
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { createHash, randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isGoogleAvailable, isPasskeyAvailable } from '../worker/methods';
-import { pageOverflow } from './screen';
+import { withoutStage } from './room';
+import { pageOverflow, runAxe } from './screen';
 import { flowCookies, ownOrigin, Visitor } from './visitor';
 import { d1, quote, stateDir } from './db';
 
@@ -45,15 +45,10 @@ async function githubLoggedIn(login = newLogin('ghperson')) {
   return visitor;
 }
 
-async function runAxe(page: Page) {
-  const results = await new AxeBuilder({ page }).exclude('iframe').analyze();
-  return results.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious').map((v) => `${v.id}：${v.nodes[0]?.target}`);
-}
-
 test.describe('GET /auth/google', () => {
   test('Google の画面へ送る。スコープは openid と profile だけ。PKCE、state、nonce がある', async () => {
     const visitor = new Visitor();
-    const authorize = await visitor.startGoogle('?next=/products');
+    const authorize = await visitor.startGoogle('?next=/made');
     expect(authorize.origin + authorize.pathname).toBe(`${FAKE_GOOGLE}/o/oauth2/v2/auth`);
     const query = authorize.searchParams;
     expect(query.get('client_id')).toBe('fake-google-client-id');
@@ -145,9 +140,9 @@ test.describe('GET /auth/google/callback', () => {
   test('state が違うと、ログインの画面へ戻す。ログインにならない。使っていない状態は残り、合う state では通る', async () => {
     const login = newLogin('gwrong');
     const visitor = new Visitor();
-    const authorize = await visitor.startGoogle('?next=/products');
+    const authorize = await visitor.startGoogle('?next=/made');
     const response = await visitor.fetch('/auth/google/callback?state=wrong&code=abc');
-    expect(response.headers.get('location')).toBe(`/login?next=${encodeURIComponent('/products')}&error=login_retry`);
+    expect(response.headers.get('location')).toBe(`/login?next=${encodeURIComponent('/made')}&error=login_retry`);
     expect(visitor.cookies.has('ld_session')).toBe(false);
     expect(flowCookies(visitor.cookies, 'ld_google_flow')).toHaveLength(1);
 
@@ -194,7 +189,7 @@ test.describe('GET /auth/google/callback', () => {
 
   test('Google の画面で断ると、ログインせずにホームへ戻る', async () => {
     const visitor = new Visitor();
-    const authorize = await visitor.startGoogle('?next=/products');
+    const authorize = await visitor.startGoogle('?next=/made');
     authorize.searchParams.set('deny', '1');
     const back = await fetch(authorize, { redirect: 'manual' });
     const response = await visitor.fetch(back.headers.get('location')!);
@@ -234,7 +229,7 @@ test.describe('新しい人', () => {
     expect(await googleUser(login)).toBeUndefined();
 
     const english = new Visitor();
-    const moved = await english.googleLogin(newLogin('genglish'), { query: `?next=${encodeURIComponent('/en/products')}` });
+    const moved = await english.googleLogin(newLogin('genglish'), { query: `?next=${encodeURIComponent('/en/made')}` });
     expect(moved.headers.get('location')).toBe('/en/signup');
   });
 
@@ -297,9 +292,9 @@ test.describe('新しい人', () => {
   test('作ると、持つのは sub、名前、アバターの URL だけ。メールは持たない', async () => {
     const login = newLogin('gstore');
     const visitor = new Visitor();
-    await visitor.googleLogin(login, { query: `?next=${encodeURIComponent('/products')}` });
+    await visitor.googleLogin(login, { query: `?next=${encodeURIComponent('/made')}` });
     const done = await visitor.post('/auth/signup/complete', { handle: login });
-    expect(await done.json()).toEqual({ next: '/products' });
+    expect(await done.json()).toEqual({ next: '/made' });
     expect(visitor.cookies.has('ld_session')).toBe(true);
     expect(visitor.cookies.has('ld_signup')).toBe(false);
 
@@ -388,8 +383,8 @@ test.describe('知っている人', () => {
     expect((await visitor.post('/api/account/profile', { display_name: '自分で付けた名前' })).status).toBe(200);
 
     const second = new Visitor();
-    const response = await second.googleLogin(login, { query: `?next=${encodeURIComponent('/products')}`, name: 'Changed Google Name' });
-    expect(response.headers.get('location')).toBe('/products');
+    const response = await second.googleLogin(login, { query: `?next=${encodeURIComponent('/made')}`, name: 'Changed Google Name' });
+    expect(response.headers.get('location')).toBe('/made');
     expect((await second.me()).user.display_name).toBe('自分で付けた名前');
     expect(await googleUser(login)).toBe(id);
     expect(await d1(`SELECT label FROM identities WHERE user_id = ${quote(id)}`)).toEqual([{ label: 'Changed Google Name' }]);
@@ -590,10 +585,11 @@ test.describe('もう一度のログイン（Google）', () => {
 });
 
 test.describe('ログインの画面', () => {
-  test('上の帯のログインから開いて、Google と GitHub を選べる。戻り先を保つ', async ({ page }) => {
-    await page.goto('/');
+  test('画面の上のログインから開いて、Google と GitHub を選べる。戻り先を保つ', async ({ page }) => {
+    await withoutStage(page);
+    await page.goto('/made');
     await page.getByRole('link', { name: 'ログイン', exact: true }).click();
-    const next = encodeURIComponent('/home');
+    const next = encodeURIComponent('/made');
     await expect(page).toHaveURL(`/login?next=${next}`);
     await expect(page).toHaveTitle('ログイン · Ludion');
     await expect(page.getByRole('heading', { name: 'ログイン', level: 1 })).toBeVisible();
@@ -616,7 +612,7 @@ test.describe('ログインの画面', () => {
 
   test('ログイン済みなら、戻り先へ送る。外へは送らない', async () => {
     const visitor = await githubLoggedIn();
-    expect((await visitor.fetch('/login?next=/products')).headers.get('location')).toBe('/products');
+    expect((await visitor.fetch('/login?next=/made')).headers.get('location')).toBe('/made');
     expect((await visitor.fetch('/en/login')).headers.get('location')).toBe('/en');
     expect((await visitor.fetch(`/login?next=${encodeURIComponent('https://evil.example')}`)).headers.get('location')).toBe('/');
     expect((await visitor.fetch('/signup')).headers.get('location')).toBe('/');
@@ -641,7 +637,7 @@ test.describe('通し（ブラウザ）', () => {
   test('Google で新しく始める：ログインの画面 → Google → ユーザー名 → 元のページ。2回目はユーザー名を聞かない', async ({ page, context }) => {
     const login = newLogin('gflow');
     await context.addCookies([{ name: 'fake_google', value: login, url: FAKE_GOOGLE }]);
-    await page.goto('/login?next=/products');
+    await page.goto('/login?next=/made');
     await page.getByRole('link', { name: 'Google でログイン' }).click();
 
     await expect(page).toHaveURL('/signup');
@@ -656,7 +652,7 @@ test.describe('通し（ブラウザ）', () => {
     await input.fill(login);
     await expect(page.getByText('使えます', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'はじめる' }).click();
-    await expect(page).toHaveURL('/products');
+    await expect(page).toHaveURL('/made');
 
     await page.goto('/account#login');
     await expect(page.getByText(`（Name of ${login}）`)).toBeVisible();
@@ -664,9 +660,9 @@ test.describe('通し（ブラウザ）', () => {
     await expect(page.getByRole('link', { name: 'GitHub を足す' })).toBeVisible();
 
     await context.clearCookies({ name: 'ld_session' });
-    await page.goto('/login?next=/products');
+    await page.goto('/login?next=/made');
     await page.getByRole('link', { name: 'Google でログイン' }).click();
-    await expect(page).toHaveURL('/products');
+    await expect(page).toHaveURL('/made');
   });
 
   test('途中の状態がないと、ログインへ戻す案内を出す', async ({ page }) => {

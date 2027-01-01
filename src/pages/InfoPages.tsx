@@ -76,7 +76,7 @@ function Rows({ rows }: { rows: { term: string; detail: ReactNode }[] }) {
 export function PrivacyPage() {
   const copy = useCopy();
   const locale = useLocale();
-  const { updated, translationNote, intro, stored, wants, notStored, external, thirdParty, requests, changes } = copy.privacy;
+  const { updated, translationNote, intro, stored, wants, notStored, external, windowsApp, thirdParty, requests, changes } = copy.privacy;
   const { analytics, cloudflare, github, googleLogin } = external;
   return (
     <InfoPage heading={copy.privacy.heading}>
@@ -114,6 +114,10 @@ export function PrivacyPage() {
         <p className="mt-1">{googleLogin.detail}</p>
       </Section>
 
+      <Section heading={windowsApp.heading}>
+        <p className="mt-3">{windowsApp.detail}</p>
+      </Section>
+
       <Section heading={thirdParty.heading}>
         <p className="mt-3">{thirdParty.detail}</p>
       </Section>
@@ -134,23 +138,27 @@ export function PrivacyPage() {
 /** 利用規約。日本語を正文とし、英語は同じ内容の翻訳。 */
 export function TermsPage() {
   const copy = useCopy();
-  const { updated, translationNote, intro, wants, limits, works, leaving, contact } = copy.terms;
+  const { updated, translationNote, intro, posting, review, prohibited, use, leaving, contact } = copy.terms;
   return (
     <InfoPage heading={copy.terms.heading}>
       <p className="mt-1 text-small text-site-fg-2">{updated}</p>
       {translationNote && <p className="mt-2 text-meta text-site-fg-2">{translationNote}</p>}
       <p className="mt-4">{intro}</p>
 
-      <Section heading={wants.heading}>
-        <List items={wants.items} />
+      <Section heading={posting.heading}>
+        <List items={posting.items} />
       </Section>
 
-      <Section heading={limits.heading}>
-        <List items={limits.items} />
+      <Section heading={review.heading}>
+        <List items={review.items} />
       </Section>
 
-      <Section heading={works.heading}>
-        <p className="mt-3">{works.detail}</p>
+      <Section heading={prohibited.heading}>
+        <List items={prohibited.items} />
+      </Section>
+
+      <Section heading={use.heading}>
+        <p className="mt-3">{use.detail}</p>
       </Section>
 
       <Section heading={leaving.heading}>

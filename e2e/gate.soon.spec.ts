@@ -25,8 +25,11 @@ test('運営でない人（ログインしていない人、会員）：新し�
       expect(english.status, `/en${path}`).toBe(302);
       expect(english.headers.get('location'), `/en${path}`).toBe('/en');
     }
-    // 運営の返事の口は、運営でない人には、ないのと同じ
+    // 運営の返事の口と、まだ公開していない例は、運営でない人には、ないのと同じ
     expect((await visitor.post(`/api/review/wants/${ID}/reply`, { reply: 'x' })).status).toBe(404);
+    const examples = await visitor.fetch('/api/review/examples.js');
+    expect(examples.status).toBe(404);
+    expect(await examples.json()).toEqual({ error: 'not_found' });
   }
 });
 
@@ -59,4 +62,10 @@ test('運営は中へ入れる：新しい道が開く。共有のキャッシ�
     expect(response.headers.get('Cache-Control'), path).toBe('private, no-store');
   }
   expect((await operator.fetch('/made/no-such-thing')).status).toBe(404);
+  // まだ公開していない例（テストの物）。運営の端末にも、共有のキャッシュにも残さない
+  const examples = await operator.fetch('/api/review/examples.js');
+  expect(examples.status).toBe(200);
+  expect(examples.headers.get('Content-Type')).toBe('text/javascript; charset=utf-8');
+  expect(examples.headers.get('Cache-Control')).toBe('private, no-store');
+  expect(await examples.text()).toContain('TestBox');
 });

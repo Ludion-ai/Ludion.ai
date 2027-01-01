@@ -140,7 +140,7 @@ export function WantsPage() {
                   <select data-want-status value={row.status} onChange={(event) => void setStatus(row.id, event.target.value as WantStatus)} className="h-11 rounded-control border border-site-line-2 bg-site-bg px-3 text-input text-site-fg">
                     {WANT_STATUSES.map((status) => (
                       <option key={status} value={status}>
-                        {copy.site.hub.wants.status[status]}
+                        {copy.room.wants.states[status]}
                       </option>
                     ))}
                   </select>

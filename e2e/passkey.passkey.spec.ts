@@ -2,14 +2,14 @@
 // Playwright の Chromium の仮想の認証器（CDP の WebAuthn.addVirtualAuthenticator）で通す。
 // 署名の決まりを確かめるものは、仮想の認証器の秘密鍵で手元で署名し直す（origin や数だけを変えて、ほかは正しいままにするため）。
 
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { createHash, createPrivateKey, randomBytes, sign } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parsePasskeyLabel } from '../worker/profile';
 import { generateRecoveryCode, hashRecoveryCode, normalizeRecoveryCode } from '../worker/recoveryCode';
-import { pageOverflow } from './screen';
+import { withoutStage } from './room';
+import { pageOverflow, runAxe } from './screen';
 import { ownOrigin, Visitor } from './visitor';
 import { d1, quote, stateDir } from './db';
 
@@ -23,6 +23,9 @@ const sha256 = (value: Buffer | string) => createHash('sha256').update(value).di
 
 const userIdOf = async (handle: string) => (await d1<{ id: string }>(`SELECT id FROM users WHERE handle = ${quote(handle)}`))[0]?.id;
 const ageSessions = (id: string) => d1(`UPDATE sessions SET auth_at = auth_at - ${TEN_MINUTES + 1000} WHERE user_id = ${quote(id)}`);
+
+// 立体は、ここでは見ない。絵を描く力のない機械で読ませると、画面を何度も開く確かめが、時間に間に合わない
+test.beforeEach(({ page }) => withoutStage(page));
 
 interface Authenticator {
   cdp: CDPSession;
@@ -95,18 +98,13 @@ async function signSession(page: Page, login: string, path = '/account#login') {
   await expect(page).toHaveURL(path);
 }
 
-async function runAxe(page: Page) {
-  const results = await new AxeBuilder({ page }).exclude('iframe').analyze();
-  return results.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious').map((v) => `${v.id}：${v.nodes[0]?.target}`);
-}
-
 test.describe('作る', () => {
   test('ログインの画面 → handle を選ぶ → パスキーを作る → 回復のコードを1回見せる → ログインした状態', async ({ page }) => {
     await addAuthenticator(page);
     const handle = newHandle('create');
-    await page.goto('/login?next=/products');
+    await page.goto('/login?next=/made');
     await page.getByRole('link', { name: 'パスキーでアカウントを作る' }).click();
-    await expect(page).toHaveURL(`/signup?next=${encodeURIComponent('/products')}`);
+    await expect(page).toHaveURL(`/signup?next=${encodeURIComponent('/made')}`);
 
     // なくしたときのことを、作る前に書く
     await expect(page.getByText('パスキーを全部なくし、回復のコードもないときは、アカウントに入れません', { exact: false })).toBeVisible();
@@ -130,7 +128,7 @@ test.describe('作る', () => {
     await expect(page.getByText('今しか見せません', { exact: false })).toBeVisible();
     await page.getByRole('link', { name: '保存したので続ける' }).click();
 
-    await expect(page).toHaveURL('/products');
+    await expect(page).toHaveURL('/made');
 
     // 持つのは公開鍵とその情報。回復のコードはハッシュだけ
     const id = (await userIdOf(handle))!;
@@ -261,9 +259,9 @@ test.describe('ログイン', () => {
     expect((await page.request.post('/auth/logout', { headers: { Origin: ownOrigin() } })).status()).toBe(204);
     expect((await context.cookies()).filter((cookie) => cookie.name === 'ld_session')).toEqual([]);
 
-    await page.goto(`/login?next=${encodeURIComponent('/products')}`);
+    await page.goto(`/login?next=${encodeURIComponent('/made')}`);
     await page.getByRole('button', { name: 'パスキーでログイン' }).click();
-    await expect(page).toHaveURL('/products');
+    await expect(page).toHaveURL('/made');
     expect((await (await page.request.get('/api/me')).json()).user.handle).toBe(handle);
 
     const [row] = await d1<{ last_used_at: number; sign_count: number }>(`SELECT last_used_at, sign_count FROM passkeys WHERE user_id = ${quote(id)}`);
@@ -690,8 +688,10 @@ test.describe('回復のコード', () => {
     await freshPage.getByRole('button', { name: '入る', exact: true }).click();
     await expect(freshPage).toHaveURL('/account?recovered=1');
     await expect(freshPage.getByRole('alert')).toContainText('回復のコードで入りました');
-    await expect(freshPage.getByText(`@${handle}`).first()).toBeVisible();
     await expect(freshPage.getByText('ありません。パスキーをなくすと入れなくなるので、作ってください')).toBeVisible();
+    // 紙のはじめの一覧に戻ると、その人の名前が出る
+    await freshPage.getByRole('dialog', { name: 'アカウント' }).getByRole('button', { name: '戻る' }).click();
+    await expect(freshPage.getByText(`@${handle}`).first()).toBeVisible();
     expect(await d1(`SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ${quote(id)}`)).toEqual([{ n: 0 }]);
     await fresh.close();
 

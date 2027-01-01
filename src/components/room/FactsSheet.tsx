@@ -1,0 +1,87 @@
+import { useEffect, useState } from 'react';
+import { useCopy } from '../../hooks/useCopy';
+import { room } from '../../room/room';
+import type { Deed, Facts } from '../../room/thing';
+import { Sheet } from './Sheet';
+import { useScreen } from './useRoom';
+
+/** くわしくの下の、する事。戻せない事だけ、1度確かめる。 */
+function Deeds({ deeds }: { deeds: readonly Deed[] }) {
+  const [asking, setAsking] = useState<Deed | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (deed: Deed) => {
+    setBusy(true);
+    setError(null);
+    const failed = await deed.run();
+    setBusy(false);
+    if (failed) setError(failed);
+    else if (deed.ask) room.sheet(null);
+  };
+
+  return (
+    <div className="room-deeds">
+      {asking?.ask ? (
+        <>
+          <p>{asking.ask.text}</p>
+          <div>
+            <button type="button" className="room-key" disabled={busy} onClick={() => void run(asking)}>
+              {asking.ask.yes}
+            </button>
+            <button type="button" className="room-key" data-quiet="" disabled={busy} onClick={() => setAsking(null)}>
+              {asking.ask.no}
+            </button>
+          </div>
+        </>
+      ) : (
+        deeds.map((deed) => (
+          <button key={deed.key} type="button" disabled={busy} onClick={() => (deed.ask ? setAsking(deed) : void run(deed))}>
+            {deed.label}
+          </button>
+        ))
+      )}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+
+/** くわしく：確かな数と、まだの事。 */
+export function FactsSheet() {
+  const { thing, sheet, lines } = useScreen();
+  const { more } = useCopy().room;
+  const open = sheet === 'facts';
+  const [paper, setPaper] = useState<{ title: string; facts: Facts } | null>(null);
+
+  useEffect(() => {
+    // 返事が後から届いたら（lines が変わる）、中身も替える
+    if (open && thing?.host.facts) setPaper({ title: thing.title === undefined ? thing.words : thing.name, facts: thing.host.facts(thing) });
+  }, [open, thing, lines]);
+
+  return (
+    <Sheet label={more} open={open && paper !== null} onClose={() => room.sheet(null)} className="room-facts">
+      {paper && (
+        <>
+          <h2>{paper.title}</h2>
+          {paper.facts.rows.length > 0 && (
+            <dl>
+              {paper.facts.rows.map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {paper.facts.notes.map(({ title, text }) => (
+            <section key={title}>
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </section>
+          ))}
+          {paper.facts.deeds && paper.facts.deeds.length > 0 && <Deeds key={paper.title} deeds={paper.facts.deeds} />}
+        </>
+      )}
+    </Sheet>
+  );
+}

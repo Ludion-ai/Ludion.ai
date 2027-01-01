@@ -8,7 +8,7 @@ export { d1, quote } from './db';
 import { Visitor, ownOrigin } from './visitor';
 
 export const mark = (label: string) => `${label}-${randomBytes(6).toString('hex')}`;
-const uniqueIp = () => `${randomInt(1, 224)}.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
+export const uniqueIp = () => `${randomInt(1, 224)}.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
 export const today = () => new Date().toISOString().slice(0, 10);
 
 export async function visitorOf(person: keyof typeof PEOPLE) {
@@ -19,7 +19,7 @@ export async function visitorOf(person: keyof typeof PEOPLE) {
 
 /** 欲しい物を送る。IP は毎回変える（回数の制限に当たらないように）。 */
 export const send = (visitor: Visitor, body: unknown) => visitor.fetch('/api/want', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: ownOrigin(), 'CF-Connecting-IP': uniqueIp() }, body: JSON.stringify(body) });
-export const ownWants = async (visitor: Visitor) => ((await (await visitor.fetch('/api/account/wants')).json()) as { wants: { id: string; want: string }[] }).wants;
+export const ownWants = async (visitor: Visitor) => ((await (await visitor.fetch('/api/account/wants')).json()) as { wants: { id: string; want: string; status: string }[] }).wants;
 export const cancel = (visitor: Visitor, id: string) => visitor.fetch(`/api/account/wants/${id}`, { method: 'DELETE', headers: { Origin: ownOrigin() } });
 
 /** その人の頼んだ物を、全部取り消す（テストの前と後の片付け）。 */

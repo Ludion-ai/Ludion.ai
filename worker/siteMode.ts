@@ -20,15 +20,15 @@ export const PREPARING = { error: 'site_preparing', message: 'Ludion is being pr
 
 export const LLMS_TXT = `# Ludion
 
-> Ludion is becoming a place where an AI designs an electronic tool just for you, and we make it, even a single one, and deliver it. We are getting it ready now.
+> Ludion is being prepared. It is becoming a place where an AI designs an electronic product for you, and it is made from a single unit and delivered to you.
 
-The UI works that used to be here closed in December 2026. Their API (/api/v1) and MCP server (/mcp) answer 503.
+The UI works, the API (/api/v1) and the MCP server (/mcp) are not available right now. They answer 503.
 `;
 
 /**
  * 道の扱い。
  * - pass：通す
- * - inside：中の画面（ハブ、作る、商品）。"live" では全員に、"soon" では運営にだけ通す。ほかの人は / へ移す
+ * - inside：中の画面（作る、わたしの物、見つける、部屋）。"live" では全員に、"soon" では運営にだけ通す。ほかの人は / へ移す
  * - static：静的なファイルならそのまま返し、なければ / へ移す
  * - unavailable：503
  */
@@ -51,7 +51,7 @@ function isOpenApi(method: string, path: string): boolean {
   if (path === '/api/want') return method === 'POST';
   if (isUnder(path, '/api/account')) return true;
   // 運営だけの口（review.ts が確かめる）
-  if (path === '/api/review/wants' || path === '/api/review/wants.csv') return read;
+  if (path === '/api/review/wants' || path === '/api/review/wants.csv' || path === '/api/review/examples.js') return read;
   if (/^\/api\/review\/wants\/[0-9a-f]{32}\/(?:status|reply)$/.test(path)) return method === 'POST';
   return path === '/api/review/products';
 }

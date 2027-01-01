@@ -1,4 +1,4 @@
-// 準備中のページの見た目と、公開の文。入口、ハブ、骨組みは landing.live.spec.ts
+// 準備中のページの見た目と、公開の文。中の画面は room.live.spec.ts
 
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
@@ -6,6 +6,7 @@ import { copy } from '../src/copy';
 import { copyEn } from '../src/copy.en';
 import { BAR, BAR_TOP, WIDTHS, checkScreen, readCls, scrollThrough, tabThrough, titleLines, watchCls } from './screen';
 import { keepLocal, signInOperator } from './people';
+import { withoutStage } from './room';
 
 test.beforeEach(async ({ page }) => {
   await keepLocal(page);
@@ -17,9 +18,9 @@ test.describe('公開の文', () => {
       const body = await (await request.get(path)).text();
       expect(body, path).not.toMatch(/工場|factory/i);
     }
-    // 中の入口の文にも「工場」がない
-    expect(JSON.stringify(copy.site.landing)).not.toMatch(/工場/);
-    expect(JSON.stringify(copyEn.site.landing)).not.toMatch(/factory/i);
+    // 中の画面の文にも「工場」がない
+    expect(JSON.stringify(copy.room)).not.toMatch(/工場/);
+    expect(JSON.stringify(copyEn.room)).not.toMatch(/factory/i);
   });
 
   test('まとめて作りたい人への1行：準備中のページの欲しい物の欄に、日本語と英語で出る', async ({ page }) => {
@@ -37,30 +38,13 @@ test.describe('公開の文', () => {
     expect(copy.soon.want.bulk).toBe('同じ物を何台か作りたい人、自分のお客さんに届けたい人もそう書いてください。');
     expect(copyEn.soon.want.bulk).toBe('If you want several of the same thing, or want to deliver it to your own customers, tell us that too.');
   });
-
-  test('まとめて作りたい人への1行：「作る」の最初の段に、日本語と英語で出る。次の段には出ない', async ({ page }) => {
-    await signInOperator(page);
-    for (const [path, text, next] of [
-      ['/make', copy.soon.want, copy.site.make.next],
-      ['/en/make', copyEn.soon.want, copyEn.site.make.next],
-    ] as const) {
-      await page.goto(path);
-      const make = page.locator('[data-make]');
-      await expect(make).toHaveAttribute('data-step', 'want');
-      await expect(make.locator('[data-bulk]'), path).toHaveText(text.bulk);
-      await expect(make.getByLabel(text.want), path).toHaveAccessibleDescription(text.bulk);
-      await make.getByLabel(text.want).fill('見本：同じ物を3台');
-      await make.getByRole('button', { name: next }).click();
-      await expect(make).toHaveAttribute('data-step', 'now');
-      await expect(make.locator('[data-bulk]'), path).toHaveCount(0);
-    }
-  });
 });
 
 // ---------------------------------------------------------------- 土台
 
 test.describe('土台：ライトだけ。動きの値', () => {
   const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+  const room = readFileSync(new URL('../src/room.css', import.meta.url), 'utf8');
 
   test('端末のダークを当てない（地は白、白い地の字は濃い、アドレスバーも白）', async ({ browser }) => {
     const context = await browser.newContext({ colorScheme: 'dark', baseURL: test.info().project.use.baseURL });
@@ -73,17 +57,18 @@ test.describe('土台：ライトだけ。動きの値', () => {
         ground: getComputedStyle(document.body).backgroundColor,
         // 題は暗い舞台の上（白い字）。白い地の上の字は、段の題か、下の帯で見る
         title: getComputedStyle(document.querySelector('h1')!).color,
-        ink: getComputedStyle(document.querySelector('main h2')!).color,
+        ink: [...document.querySelectorAll('main h2')].map((node) => getComputedStyle(node).color)[0] ?? null,
         scheme: getComputedStyle(document.documentElement).colorScheme,
         // 白は、短い書き方（#fff）でも同じ色
         bar: document.querySelector('meta[name="theme-color"]')!.getAttribute('content')!.replace(/^#fff$/, '#ffffff'),
       }));
     await expect.poll(look).toEqual({ ground: 'rgb(255, 255, 255)', title: 'rgb(245, 245, 247)', ink: 'rgb(17, 17, 20)', scheme: 'light', bar: '#ffffff' });
-    // 中（入口）も同じ。ログインした人の / はハブへ移るので、入口は /welcome で見る
+    // 中の画面も、端末の設定では暗くしない（暗くなるのは、部屋で明かりをつけた時だけ）
     await signInOperator(page);
-    await page.goto('/welcome');
-    await expect(page.locator('[data-landing]')).toBeVisible();
-    await expect.poll(look).toEqual({ ground: 'rgb(255, 255, 255)', title: 'rgb(245, 245, 247)', ink: 'rgb(17, 17, 20)', scheme: 'light', bar: '#ffffff' });
+    await withoutStage(page);
+    await page.goto('/home');
+    await expect(page.locator('.room h1')).toBeVisible();
+    await expect.poll(look).toEqual({ ground: 'rgb(255, 255, 255)', title: 'rgb(0, 0, 0)', ink: null, scheme: 'light', bar: '#ffffff' });
     await context.close();
   });
 
@@ -95,11 +80,14 @@ test.describe('土台：ライトだけ。動きの値', () => {
     expect(frames.length).toBeGreaterThanOrEqual(3);
     for (const [, body] of frames) for (const name of new Set(body.match(/[a-z-]+(?=:)/g))) expect(['transform', 'opacity']).toContain(name);
     expect(css.match(/prefers-reduced-motion: reduce/g)!.length).toBeGreaterThanOrEqual(3);
-    // スクロールで動かす物は、動きを減らさない設定のときだけ
-    expect(css).toMatch(/@supports \(animation-timeline: view\(\)\) \{\s*@media \(prefers-reduced-motion: no-preference\)/);
-    // ガラスは、ぼかせないブラウザと、透けを減らす設定で、濃い地に替わる
-    expect(css.match(/prefers-reduced-transparency: reduce/g)!.length).toBeGreaterThanOrEqual(3);
-    expect(css.match(/@supports not \(\(backdrop-filter: blur\(1px\)\)/g)!.length).toBeGreaterThanOrEqual(3);
+  });
+
+  test('ガラスは、ぼかせないブラウザと、透けを減らす設定で、濃い地に替わる', () => {
+    for (const [name, text] of [['index.css', css], ['room.css', room]] as const) {
+      const glasses = text.match(/^\s*backdrop-filter: blur/gm)!.length;
+      expect(text.match(/prefers-reduced-transparency: reduce/g)?.length ?? 0, name).toBeGreaterThanOrEqual(glasses);
+      expect(text.match(/@supports not \(\(backdrop-filter: blur\(1px\)\)/g)?.length ?? 0, name).toBeGreaterThanOrEqual(glasses);
+    }
   });
 });
 

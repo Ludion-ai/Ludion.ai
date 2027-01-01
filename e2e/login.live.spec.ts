@@ -2,13 +2,12 @@
 // 偽の相手は cookie fake_hold で「押すまで待つ画面」を出すので、戻る、2回押す、2つのタブが本物と同じ形で試せる。
 // どの道でも、黒い画面に JSON を出さない。2回押しと2つのタブでは、どちらから戻ってもログインできる。CSRF の守りは今までどおり。
 
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { createHash, randomBytes } from 'node:crypto';
 import { copy } from '../src/copy';
 import { copyEn } from '../src/copy.en';
 import { inAppBrowser } from '../src/lib/inAppBrowser';
-import { pageOverflow } from './screen';
+import { pageOverflow, runAxe } from './screen';
 import { flowCookies, Visitor } from './visitor';
 import { d1, quote } from './db';
 
@@ -432,8 +431,7 @@ test.describe('アプリの中のブラウザ', () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${new URL(baseURL!).origin}/login?next=${encoded(NEXT)}`);
     expect(errors).toEqual([]);
     expect(await pageOverflow(page)).toBe(0);
-    const results = await new AxeBuilder({ page }).exclude('iframe').analyze();
-    expect(results.violations.filter((item) => item.impact === 'critical' || item.impact === 'serious').map((item) => item.id)).toEqual([]);
+    expect(await runAxe(page)).toEqual([]);
     await context.close();
   });
 
@@ -529,8 +527,7 @@ test.describe('ログインの画面の文', () => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`/login?next=${encoded(NEXT)}&error=login_retry`);
       await expect(page.getByRole('status').filter({ hasText: RETRY_TEXT })).toBeVisible();
-      const results = await new AxeBuilder({ page }).exclude('iframe').analyze();
-      expect(results.violations.filter((item) => item.impact === 'critical' || item.impact === 'serious').map((item) => item.id)).toEqual([]);
+      expect(await runAxe(page)).toEqual([]);
       expect(await pageOverflow(page)).toBe(0);
     });
   }

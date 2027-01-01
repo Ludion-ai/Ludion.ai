@@ -1,7 +1,7 @@
 // 欲しい物の欄。準備中のサーバー（playwright.config.ts の soon）で流す。
 // ここで確かめること：送れる。空と長すぎるものは 400。回数の制限は 429。
 // 表にメール、IP、UA、名前の列がない。出すときにエスケープする。一覧と CSV は運営だけ。
-// 送った人とのつながり（user_id）は、中に入れる人がログインして送ったときだけ。本人の口と退会は hub.live.spec.ts
+// 送った人とのつながり（user_id）は、中に入れる人がログインして送ったときだけ。本人の口と退会は wants.live.spec.ts
 
 import { expect, test } from '@playwright/test';
 import { randomBytes, randomInt } from 'node:crypto';

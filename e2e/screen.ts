@@ -1,5 +1,5 @@
 // 見た目の確かめで、共通に使う道具。
-// 準備中のページは landing.soon.spec.ts、入口（LP）とハブは landing.live.spec.ts。
+// 準備中のページは landing.soon.spec.ts、中の画面は room.live.spec.ts。
 
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
@@ -104,6 +104,16 @@ export async function tabThrough(page: Page, label: string, top = BAR_BOTTOM) {
     stops.push(stop.key);
   }
   return stops;
+}
+
+/** 出る動きが終わるのを待つ（動いている間は、色が薄い） */
+export const settled = (page: Page) => page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running' || animation.effect?.getComputedTiming().endTime === Infinity));
+
+/** axe-core の critical と serious。動きが終わってから見る */
+export async function runAxe(page: Page): Promise<string[]> {
+  await settled(page);
+  const { violations } = await new AxeBuilder({ page }).exclude('iframe').analyze();
+  return violations.filter((v) => v.impact === 'critical' || v.impact === 'serious').map((v) => `${v.id}：${v.nodes[0]?.target}`);
 }
 
 /** 横にはみ出した幅（px）。 */

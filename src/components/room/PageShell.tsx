@@ -4,6 +4,7 @@ import { useMe } from '../../hooks/useMe';
 import { LanguageLink } from '../LanguageLink';
 import { LudionMark } from '../LudionMark';
 import { Icon } from './icons';
+import { useLight } from './useLight';
 
 /** 1つ上の画面 */
 const UP: Record<string, string> = { '/account/delete': '/account', '/admin/wants': '/admin', '/admin/products': '/admin' };
@@ -13,6 +14,7 @@ export function PageShell() {
   const copy = useCopy();
   const { pathname } = useLocation();
   const { operator } = useMe();
+  useLight();
   return (
     <div className="room-page">
       <header>

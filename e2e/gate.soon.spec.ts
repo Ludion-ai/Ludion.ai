@@ -33,11 +33,12 @@ test('運営でない人（ログインしていない人、会員）：新し�
   }
 });
 
-test('準備中のページには、帯も、帯を出す台本も、ページの間の動きの指定も入らない（端末に印が残っていても）', async ({ page }) => {
+test('準備中のページには、帯も、帯を出す台本も、ページの間の動きの指定も、明かりの台本も入らない（端末に印が残っていても）', async ({ page }) => {
   const response = await new Visitor().fetch('/');
   const body = await response.text();
   expect(body).toContain('<html data-site="soon" lang="ja">');
   expect(body).not.toContain('view-transition');
+  expect(body).not.toContain('ld-lamp');
   expect(body).not.toContain('ld-signed');
   expect(body).not.toContain('data-signed');
 

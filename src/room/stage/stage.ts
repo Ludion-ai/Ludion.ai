@@ -66,6 +66,8 @@ export class Stage {
   dirty = true;
   /** 夜の深さ（0 昼、1 夜） */
   readonly night = new Spring(0, 16, 8);
+  /** 一覧の絵を撮る時の、夜の深さ */
+  still = 0;
 
   private readonly cam = new PerspectiveCamera(FOV, 1, 20, 3000);
   private readonly scene = new Scene();
@@ -188,8 +190,7 @@ export class Stage {
     const shot: Required<Framing> = { cx: side / 2, cy: side / 2, s: side, el, span, at };
     for (const key of KEYS) this.lens[key].x = shot[key];
     this.shadow.strength = shade;
-    // 絵は、いつも昼の光で撮る
-    this.lit(0);
+    this.lit(this.still);
     this.draw();
     this.lit(this.night.x);
     const picture = document.createElement('canvas');

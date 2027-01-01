@@ -14,6 +14,7 @@ import { AccountAiKeys } from '../AccountAiKeys';
 import { HandleForm, Methods, ProfileForm, Sessions, useAccountOverview } from '../AccountParts';
 import { LanguageLink } from '../LanguageLink';
 import { Icon } from './icons';
+import { LampPick } from './LampPick';
 import { Sample } from './SampleMark';
 import { onSamples, samplesAreOn, showSamples } from './samples';
 import { Sheet } from './Sheet';
@@ -208,6 +209,7 @@ function You({ location }: { location: Location }) {
           )}
           <section aria-label={words.here}>
             <h3>{words.here}</h3>
+            <LampPick />
             <SenseToggle sense="sound" label={words.sound} />
             {canBuzz() && <SenseToggle sense="touch" label={words.touch} />}
             <div className="room-row">

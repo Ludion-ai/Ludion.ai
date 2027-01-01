@@ -4,7 +4,7 @@
  * PC の形になる境は、room/theatre.ts の WIDE と同じ。
  */
 
-/* 部屋を暗くする時に、少しずつ替わる色 */
+/* 明かりを消す時に、少しずつ替わる色 */
 @property --ink {
   syntax: '<color>';
   inherits: true;
@@ -21,6 +21,18 @@
   syntax: '<color>';
   inherits: true;
   initial-value: #fff;
+}
+
+@property --paper {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #fff;
+}
+
+@property --field {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f2f2f4;
 }
 
 @property --veil {
@@ -42,18 +54,22 @@
 }
 
 :root[data-site='inside'] {
-  /* 字。濃い順に3つ。濃い所の上の字 */
+  /* 字。濃い順に3つと、濃い所の上の字。進む印 */
   --ink: #000;
   --ink-2: #6e6e73;
   --ink-3: #86868b;
   --on-ink: #fff;
+  --sign: #b4b4b9;
   /* 押した時と、指した時の、濃い所 */
   --ink-press: #1d1d1f;
   --ink-over: #2a2a2d;
-  /* 紙、書く所、薄く敷く所、線 */
+  /* 紙、書く所、薄く敷く所と、そこを指した時、溝と、その中のつまみ、線 */
   --paper: #fff;
   --field: #f2f2f4;
   --veil: rgb(0 0 0 / 0.065);
+  --veil-over: rgb(0 0 0 / 0.1);
+  --groove: rgb(0 0 0 / 0.14);
+  --thumb: #fff;
   --line: rgb(0 0 0 / 0.16);
   --hair: rgb(0 0 0 / 0.1);
   /* ガラスと、その上のふちの光 */
@@ -68,13 +84,14 @@
   --font-sans: -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif;
 
   /* ページの部品（Tailwind の字と色）も、同じ黒と、同じ大きさにする */
+  --color-site-bg: #fff;
   --color-site-fg: var(--ink);
   --color-site-fg-2: var(--ink-2);
-  --color-site-fg-3: #424245;
+  --color-site-fg-3: var(--ink);
   --color-site-line: var(--hair);
   --color-site-line-2: var(--hair);
   --color-site-field: var(--field);
-  --color-site-hover: rgb(0 0 0 / 0.1);
+  --color-site-hover: var(--veil-over);
   --color-site-primary: var(--ink);
   --radius-control: 16px;
   --text-title: 34px;
@@ -151,39 +168,43 @@
   outline-offset: 3px;
 }
 
-/* 部屋を暗くした時。色だけを替える */
-.room {
+/* 明かりを消した時。色だけを替える（印は room/lamp.ts が付ける） */
+:root[data-site='inside'] {
   transition:
     --ink 0.9s var(--ease),
     --ink-2 0.9s var(--ease),
     --on-ink 0.9s var(--ease),
+    --paper 0.9s var(--ease),
+    --field 0.9s var(--ease),
     --veil 0.9s var(--ease),
     --glass 0.9s var(--ease),
     --glint 0.9s var(--ease);
 }
 
-.room[data-night] {
+:root[data-site='inside'][data-night] {
+  color-scheme: dark;
   --ink: #fff;
   --ink-2: #a1a1a6;
   --ink-3: #8e8e93;
   --on-ink: #000;
+  --sign: #6c6c70;
   --ink-press: #d1d1d6;
   --ink-over: #e5e5ea;
   --paper: #1c1c1e;
   --field: #2c2c2e;
   --veil: rgb(255 255 255 / 0.15);
+  --veil-over: rgb(255 255 255 / 0.22);
+  --groove: rgb(255 255 255 / 0.2);
+  --thumb: #636366;
   --line: rgb(255 255 255 / 0.18);
   --hair: rgb(255 255 255 / 0.16);
   --glass: rgb(70 70 75 / 0.5);
   --glint: rgb(255 255 255 / 0.14);
+  --color-site-bg: #000;
 }
 
 :root[data-site='inside'] body {
   transition: background-color 0.9s var(--ease);
-}
-
-:root:has(.room[data-night]) body {
-  background-color: #000;
 }
 
 /* ガラス：上に浮く物だけ */
@@ -231,9 +252,10 @@
     --glass: rgb(255 255 255 / 0.94);
   }
 
-  .room[data-night] {
+  :root[data-site='inside'][data-night] {
     --ink-2: #d1d1d6;
     --ink-3: #c7c7cc;
+    --veil: rgb(255 255 255 / 0.2);
     --line: rgb(255 255 255 / 0.6);
     --hair: rgb(255 255 255 / 0.5);
     --glass: rgb(28 28 30 / 0.94);
@@ -498,7 +520,7 @@
   border-radius: 99px;
   background: var(--paper);
   box-shadow:
-    0 0 0 0.5px rgb(0 0 0 / 0.14),
+    0 0 0 0.5px var(--groove),
     0 14px 44px -14px rgb(0 0 0 / 0.2);
   /* いちばん下まで。キーボードが出ている時は、その上 */
   --low: calc(100dvh - var(--say-h) - 14px - var(--below));
@@ -677,6 +699,20 @@
 .room-life[aria-pressed='true'] {
   background: var(--ink);
   color: var(--on-ink);
+}
+
+/* 部屋に置いて見る（iPhone と iPad）。実物の大きさのボタンの、すぐ下 */
+.room-at-home {
+  position: fixed;
+  z-index: 3;
+  right: 14px;
+  top: calc(118px + var(--above));
+  pointer-events: auto;
+  animation: room-in 0.45s var(--ease) backwards;
+}
+
+[data-night] .room-at-home img {
+  filter: invert(1);
 }
 
 .room-place {
@@ -1571,7 +1607,7 @@
   width: 18px;
   height: 18px;
   margin-right: -3px;
-  color: #b4b4b9;
+  color: var(--sign);
   stroke-width: 2.4;
 }
 
@@ -1587,7 +1623,7 @@
   width: 52px;
   height: 32px;
   border-radius: 99px;
-  background: rgb(0 0 0 / 0.14);
+  background: var(--groove);
   transition: background 0.3s;
 }
 
@@ -1609,7 +1645,69 @@
 }
 
 [aria-checked='true'] > .room-switch::after {
+  background: var(--on-ink);
   transform: translateX(20px);
+}
+
+/* 部屋の明かり：3つから1つ。選んだ所へ、丸が滑る */
+.room-lamp {
+  position: relative;
+  display: flex;
+  margin-left: auto;
+  border-radius: 99px;
+  background: var(--veil);
+}
+
+.room-lamp::before {
+  content: '';
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: 44px;
+  border-radius: 99px;
+  background: var(--thumb);
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.16);
+  transition:
+    transform 0.45s cubic-bezier(0.3, 1.35, 0.45, 1),
+    background-color 0.9s var(--ease);
+}
+
+.room-lamp:has(:nth-child(2) > :checked)::before {
+  transform: translateX(50px);
+}
+
+.room-lamp:has(:nth-child(3) > :checked)::before {
+  transform: translateX(100px);
+}
+
+.room-lamp label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 44px;
+  border-radius: 99px;
+  color: var(--ink-2);
+}
+
+.room-lamp label:has(:checked) {
+  color: var(--ink);
+}
+
+.room-lamp label:has(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.room-lamp input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.room-lamp svg {
+  width: 21px;
+  height: 21px;
 }
 
 .room-list > section {
@@ -1719,7 +1817,7 @@
   height: 14px;
   margin-top: 10px;
   border-radius: 99px;
-  background: rgb(0 0 0 / 0.08);
+  background: var(--veil-over);
 }
 
 .room-meter i {
@@ -1743,6 +1841,7 @@
   padding: 22px 24px;
   border-radius: 6px;
   background: #fff;
+  color: #000;
   box-shadow:
     0 0 0 0.5px rgb(0 0 0 / 0.1),
     0 14px 40px -12px rgb(0 0 0 / 0.22);
@@ -1750,7 +1849,7 @@
 
 .room-label small {
   margin-bottom: 8px;
-  color: var(--ink-2);
+  color: #6e6e73;
   font-size: 12px;
 }
 
@@ -1768,7 +1867,9 @@
   border-radius: 18px;
   background: linear-gradient(150deg, #3a3a3f, #0c0c0e 62%);
   color: #fff;
-  box-shadow: 0 18px 44px -14px rgb(0 0 0 / 0.5);
+  box-shadow:
+    0 0 0 0.5px var(--hair),
+    0 18px 44px -14px rgb(0 0 0 / 0.5);
 }
 
 .room-card span {
@@ -1843,7 +1944,7 @@
 }
 
 :is(.room-page, .room-you) :is(a, button).bg-site-primary {
-  background-color: #000;
+  background-color: var(--ink);
 }
 
 :is(.room-page, .room-you) :is(a, button):disabled {
@@ -1862,7 +1963,7 @@
 
 :is(.room-page, .room-you) :is(input, textarea, select).rounded-control:focus-visible {
   outline: none;
-  background-color: #fff;
+  background-color: var(--paper);
   box-shadow: inset 0 0 0 2px var(--ink);
 }
 
@@ -1876,7 +1977,7 @@
 }
 
 .room-page input[type='checkbox'] {
-  accent-color: #000;
+  accent-color: var(--ink);
 }
 
 /* 枠の箱は並べない。細い線で分ける */
@@ -2088,6 +2189,11 @@ button.room-only-read:focus-visible {
     top: 26px;
   }
 
+  .room-at-home {
+    right: 142px;
+    top: 26px;
+  }
+
   .room-place {
     inset: calc(50% - 92px) 40px auto 62vw;
     padding: 0;
@@ -2264,7 +2370,8 @@ button.room-only-read:focus-visible {
   }
 
   .room-top,
-  .room-life {
+  .room-life,
+  .room-at-home {
     top: 14px;
   }
 
@@ -2357,7 +2464,7 @@ button.room-only-read:focus-visible {
   }
 
   .room-key[data-quiet]:hover {
-    background: rgb(0 0 0 / 0.1);
+    background: var(--veil-over);
   }
 
   [data-view='find'] .room-say button:hover {
@@ -2380,7 +2487,7 @@ button.room-only-read:focus-visible {
   }
 
   :is(.room-page, .room-you) :is(a, button).rounded-control:hover {
-    background-color: rgb(0 0 0 / 0.1);
+    background-color: var(--veil-over);
   }
 
   :is(.room-page, .room-you) :is(a, button).bg-site-primary:hover {

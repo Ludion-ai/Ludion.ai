@@ -169,6 +169,8 @@ export interface Host {
   offer?: (thing: Thing) => Offer;
   /** 中の部品に触った時に出す名前 */
   part?: (ref: string) => string | null;
+  /** 名前や説明にない言葉でも、その物を探しているか（言いかえ） */
+  means?: (thing: Thing, words: string) => boolean;
 }
 
 export interface Thing {
@@ -222,6 +224,9 @@ export const isOrdered = ({ phase }: Thing): boolean => ORDERED.includes(phase);
 
 /** 決めることがあるか（一覧で印を付ける） */
 export const isWaiting = ({ phase }: Thing): boolean => phase === 'lack' || phase === 'draft';
+
+/** 絵にして、人に見せられるか：形があり、成り立つと分かっている物 */
+export const isShowable = ({ phase, shape }: Thing): boolean => shape !== null && (phase === 'ok' || phase === 'here' || phase === 'shown');
 
 /** 続きがあるか（はじめの画面に出す）：決める、買うかを選ぶ、箱を開ける */
 export const isOpen = (thing: Thing): boolean => isWaiting(thing) || thing.phase === 'ok' || thing.phase === 'box';

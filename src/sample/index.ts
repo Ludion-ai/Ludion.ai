@@ -16,8 +16,11 @@ const CANNOT = 'この見本では、まだできません。';
 /** 出してから、だれかが買うまでの秒 */
 const SELLS = 12;
 const SHARE = 'あなたの取り分は、まだ決めていません。';
-/** 光る物の部屋で、かわるがわる見せる言葉 */
+/** 欄にかわるがわる見せる言葉のうち、した後は反対になる物（いつでも戻せるように） */
 const NIGHT = { on: '夜にして', off: '朝にして' } as const;
+const BLACK = { on: '黒くして', off: '白くして' } as const;
+/** これより濃い色は、黒（thing.tone） */
+const DARK = 0.5;
 
 interface Step {
   /** この段にいる秒 */
@@ -160,6 +163,7 @@ export class Sample implements Source, Kit {
     const done = part.phase === 'ok' || isOrdered(part as Thing);
     const thing = makeThing({
       name: kind?.name ?? part.words,
+      line: kind?.line,
       value: (done ? kind?.ruler?.to : kind?.ruler?.from) ?? 0,
       shape: kind?.shape ?? null,
       size: kind?.size ?? [60, 60, 60],
@@ -194,7 +198,7 @@ export class Sample implements Source, Kit {
     say: (thing) => {
       const kind = this.kind(thing);
       if (!kind || (thing.phase !== 'ok' && thing.phase !== 'here')) return null;
-      if (thing.phase === 'ok') return { label: '変えたいこと', hints: kind.change };
+      if (thing.phase === 'ok') return { label: '変えたいこと', hints: this.changes(thing, kind) };
       const talk = kind.talk.map((words) => (words === NIGHT.on && this.room.snapshot().night ? NIGHT.off : words));
       return { label: '話しかける', hints: this.postOf(thing) ? talk : [...talk, '見つけるに出して'] };
     },
@@ -229,6 +233,11 @@ export class Sample implements Source, Kit {
       this.room.step(thing, 'parts');
     }),
   };
+
+  /** 作る前に変えられる事の例 */
+  private changes({ tone }: Thing, { change }: Kind): readonly string[] {
+    return change.map((words) => (words === BLACK.on && tone < DARK ? BLACK.off : words));
+  }
 
   private lines(thing: Thing): Lines {
     const kind = this.kind(thing);
@@ -280,7 +289,7 @@ export class Sample implements Source, Kit {
     }
     // まだ作る前：形も色も変えられる
     const tone = /黒/.test(words) ? 0.05 : /白/.test(words) ? 1 : undefined;
-    if (tone !== undefined) return { tone, say: `${tone < 0.5 ? '黒' : '白'}にしました。値段は同じです。`, seconds: 3.2 };
+    if (tone !== undefined) return { tone, say: `${tone < DARK ? '黒' : '白'}にしました。値段は同じです。`, seconds: 3.2 };
     if (open) return { open: true };
     // 物理が許さない所へは、行けない
     if (/小さ/.test(words) && kind.ruler && kind.words.includes('小さい')) return { value: kind.ruler.from, phase: 'lack' };
@@ -377,7 +386,11 @@ export class Sample implements Source, Kit {
       return { big: thing.name, sub: mine?.sold ? `${mine.sold} 個 売れました。` : (thing.line ?? '') };
     },
     act: (thing) => (this.minePost(thing) ? null : { key: { label: `${thing.price ?? ''}で買う`, note: `${dayText(Date.now() + ARRIVES * DAY)}に届きます`, press: () => this.room.sheet('pay') } }),
-    say: (thing) => (this.minePost(thing) ? null : { label: '変えたいこと', hints: this.kind(thing)?.change ?? [] }),
+    means: (thing, words) => this.kind(thing)?.match.test(words) ?? false,
+    say: (thing) => {
+      const kind = this.kind(thing);
+      return !kind || this.minePost(thing) ? null : { label: '変えたいこと', hints: this.changes(thing, kind) };
+    },
     hear: (thing, words) => this.hear(thing, words),
     state: (thing) => thing.price ?? '',
     facts: (thing) => {

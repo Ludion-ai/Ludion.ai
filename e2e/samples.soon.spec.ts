@@ -77,6 +77,11 @@ test('はじめから終わりまで：言う、足りない所を決める、�
   await expect(sub(page)).toHaveText('黒にしました。値段は同じです。');
   await page.waitForTimeout(600);
   await expect(big(page)).toHaveText('作れます。');
+  // した後は、欄の例が、反対の言葉になる。いつでも戻せる
+  await expect(page.locator('.room-hint')).toHaveText('白くして', answered);
+  await say(page, '白くして');
+  await expect(sub(page)).toHaveText('白にしました。値段は同じです。');
+  await expect(page.locator('.room-hint')).toHaveText('黒くして', answered);
 
   await act(page).getByRole('button', { name: `${yen(box.price)}で作る` }).click();
   const pay = page.getByRole('dialog', { name: '買う' });
@@ -156,6 +161,19 @@ test('だれかが買うと、ほかの画面にいても知らせが来る。�
   await expect(you(page).getByRole('link', { name: /^売れた物/ })).toContainText('1 個');
   await you(page).getByRole('link', { name: /^売れた物/ }).click();
   await expect(you(page)).toContainText('まだ決めていません');
+  expect(sent).toEqual([]);
+});
+
+test('見つける：名前にない言いかえでも見つかる。並べて見る時は、値段が付く', async ({ page }) => {
+  await page.goto('/made');
+  await expect(found(page)).toHaveText(box.name);
+  for (const words of ['照明', 'らいと']) {
+    await bar(page).fill(words);
+    await expect(found(page), words).toHaveText(lamp.name);
+  }
+  await bar(page).fill('');
+  await page.getByRole('button', { name: text.find.spread }).click();
+  await expect(page.locator('.room-tile', { hasText: box.name })).toContainText(yen(box.price));
   expect(sent).toEqual([]);
 });
 

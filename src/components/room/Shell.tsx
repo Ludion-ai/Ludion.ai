@@ -12,6 +12,7 @@ import { News } from './News';
 import { PaySheet } from './PaySheet';
 import { PostSheet } from './PostSheet';
 import { SayBar } from './SayBar';
+import { ShowSheet } from './ShowSheet';
 import { StageHost } from './StageHost';
 import { Tabs } from './Tabs';
 import { titleUnder } from './title';
@@ -88,6 +89,7 @@ export function RoomShell() {
       <PaySheet />
       <PostSheet />
       <FactsSheet />
+      <ShowSheet />
       <AboutSheet />
     </div>
   );

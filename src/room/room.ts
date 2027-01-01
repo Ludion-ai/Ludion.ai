@@ -9,7 +9,7 @@ import { RulerControl } from './ruler';
 export type ViewName = 'home' | 'mine' | 'find' | 'room';
 /** 部屋への入り方。say：言った直後。flow：部屋の中で進んだ。soft：台の上から、そのまま。jump：途中から */
 export type How = 'say' | 'flow' | 'soft' | 'jump';
-export type Sheet = 'pay' | 'facts' | 'post' | 'about';
+export type Sheet = 'pay' | 'facts' | 'post' | 'show' | 'about';
 /** 画面の中の四角（px） */
 export type Rect = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
 
@@ -36,6 +36,10 @@ export interface Screen {
   found: Thing | null;
   /** 見つける：探したが、なかった */
   none: boolean;
+  /** 見つける：棚に出ている物（探している時は、合う物だけ） */
+  shown: readonly Thing[];
+  /** 見つける：1つずつでなく、並べて見ているか */
+  wall: boolean;
   /** その部屋の物が、見つからない */
   missing: boolean;
   /** 実物の大きさで見ているか */
@@ -44,8 +48,15 @@ export interface Screen {
   night: boolean;
 }
 
+/** 探す時に比べる形。全角と半角、大文字と小文字、ひらがなとカタカナを、同じ字と見る */
+const plain = (text: string): string =>
+  text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[ぁ-ゖ]/g, (letter) => String.fromCharCode(letter.charCodeAt(0) + 0x60));
+
 const QUIET: Lines = { big: '', sub: '' };
-export const START: Screen = { view: 'home', thing: null, phase: null, lines: QUIET, live: false, said: false, act: null, say: null, hint: 0, idea: '', fly: null, sheet: null, news: null, found: null, none: false, missing: false, life: false, night: false };
+export const START: Screen = { view: 'home', thing: null, phase: null, lines: QUIET, live: false, said: false, act: null, say: null, hint: 0, idea: '', fly: null, sheet: null, news: null, found: null, none: false, shown: [], wall: false, missing: false, life: false, night: false };
 
 /** 立体の側（theatre.ts）。まだ読んでいない時と、出せない端末では、ない */
 export interface Theatre {
@@ -62,13 +73,18 @@ export interface Theatre {
   react: (thing: Thing, reply: Reply) => void;
   /** 大きさのつまみの値を、形に当てる */
   fit: (thing: Thing, value: number) => void;
-  row: (things: readonly Thing[], at: number) => void;
+  /** 台に並べる。from は、真ん中の物が、並んだ絵にいた時の、その場所 */
+  row: (things: readonly Thing[], at: number, from?: Rect | null) => void;
   pick: (index: number) => void;
+  /** 台の真ん中の物が、並んだ絵の中の、自分の所へ飛んでいく */
+  spread: (found: Thing | null) => void;
   openLid: () => void;
-  /** わたしの物の絵を、描き直す */
+  /** 一覧の絵を、描き直す */
   repaint: () => void;
   /** その物の、できあがった姿を1枚描く（買う紙、出す紙） */
   portrait: (thing: Thing, canvas: HTMLCanvasElement) => void;
+  /** 今の向きと、ひらき方と、部屋の明かりのまま、1枚撮る（人に見せる絵） */
+  shoot: (thing: Thing, canvas: HTMLCanvasElement, pixels: number) => void;
   /** 実物の大きさで見せる（PC では、カードを横に置く） */
   life: (on: boolean) => void;
   night: (on: boolean) => void;
@@ -106,7 +122,7 @@ export class Room {
   readonly library = new Library();
   readonly ruler = new RulerControl();
   theatre: Theatre | null = null;
-  /** わたしの物の、絵を描く所（React の側が置く） */
+  /** 一覧の、絵を描く所（React の側が置く） */
   readonly tiles = new Map<Thing, HTMLCanvasElement>();
   /** はじめの画面の道。ログインしていない人には / */
   home = '/home';
@@ -131,7 +147,8 @@ export class Room {
   private wait = 0;
   private gone = false;
   private query = '';
-  private shown: readonly Thing[] = [];
+  /** 見つけるを、並べて見るか。部屋へ行って戻っても、そのまま */
+  private wall = false;
   private seeking = '';
   /** 知らせを、あと何秒出しておくか */
   private bell = 0;
@@ -187,7 +204,7 @@ export class Room {
     if (view === 'home') {
       this.float();
       if (this.text.trim() !== '') theatre.typed(true);
-    } else if (view === 'find') theatre.row(this.shown, found ? this.shown.indexOf(found) : 0);
+    } else if (view === 'find') this.line(found);
     else if (view === 'room' && thing) theatre.pose(thing, 'jump', null);
   }
 
@@ -206,7 +223,7 @@ export class Room {
     this.timers = [];
     this.ruler.stop();
     this.text = '';
-    this.set({ ...START, view, news: current.news, fly: entry?.how === 'say' ? entry.from : null });
+    this.set({ ...START, view, wall: view === 'find' && this.wall, news: current.news, fly: entry?.how === 'say' ? entry.from : null });
     if (view === 'room') {
       this.seeking = path;
       const known = entry?.thing.path === path ? entry : null;
@@ -283,8 +300,13 @@ export class Room {
     if (this.current.night === on) return;
     this.theatre?.night(on);
     this.set({ night: on });
-    // 欄の例も、反対の言葉に替わる
+    this.reword();
+  }
+
+  /** 欄の例を、今の姿に合う言葉に替える（暗くした後は「朝にして」、黒くした後は「白くして」。いつでも戻せるように） */
+  private reword(): void {
     const { thing } = this.current;
+    this.wait = 0;
     if (thing) this.set({ say: thing.host.say?.(thing) ?? null });
   }
 
@@ -393,13 +415,13 @@ export class Room {
 
   // ---- 言葉
 
-  /** 欄に書いた（まだ送っていない） */
-  type(text: string): void {
+  /** 欄に書いた（まだ送っていない）。drafting は、変換している途中か */
+  type(text: string, drafting = false): void {
     const had = this.text.trim() !== '';
     this.text = text;
     const has = text.trim() !== '';
     if (this.current.view === 'home' && has !== had) this.theatre?.typed(has);
-    if (this.current.view === 'find') this.filter(text.trim());
+    if (this.current.view === 'find') this.filter(text.trim(), drafting);
   }
 
   attend(on: boolean): void {
@@ -445,8 +467,9 @@ export class Room {
     this.theatre?.react(thing, reply);
     this.library.changed();
     if (reply.life) this.measure(!this.current.life);
-    if (reply.night === undefined) this.nextHint();
-    else this.dusk(reply.night);
+    if (reply.night !== undefined) this.dusk(reply.night);
+    else if (reply.tone !== undefined) this.reword();
+    else this.nextHint();
     if (reply.offer) this.sheet('post');
     else if (reply.phase) this.step(thing, reply.phase);
     else this.whisper(reply.say ?? words, reply.seconds ?? (reply.say ? 3 : 1.5));
@@ -497,12 +520,32 @@ export class Room {
 
   private openFind(back: Thing | null): void {
     this.query = '';
-    this.shown = this.kit?.market() ?? [];
-    const at = Math.max(0, back ? this.shown.findIndex(({ shape, path }) => path === back.path || (shape && shape.key === back.shape?.key)) : Math.min(1, this.shown.length - 1));
-    this.set({ found: this.shown[at] ?? null, none: false });
-    this.theatre?.row(this.shown, at);
+    const shown = this.kit?.market() ?? [];
+    const at = Math.max(0, back ? shown.findIndex(({ shape, path }) => path === back.path || (shape && shape.key === back.shape?.key)) : Math.min(1, shown.length - 1));
+    const found = shown[at] ?? null;
+    this.set({ shown, found, none: false });
+    this.line(found);
     // 棚が来る前に書いた言葉と、棚が替わる前の言葉で、もう一度絞る
     this.filter(this.text.trim());
+  }
+
+  /** 棚の物を、台に並べる。並べて見ている時は、絵の方に描く（一覧の絵が、自分で頼む） */
+  private line(found: Thing | null, from: Rect | null = null): void {
+    const { shown, wall } = this.current;
+    if (wall) this.theatre?.repaint();
+    else this.theatre?.row(shown, found ? shown.indexOf(found) : 0, from);
+  }
+
+  /** 並べて見る、1つずつに戻す */
+  spread(on: boolean): void {
+    if (this.wall === on) return;
+    this.wall = on;
+    feel('tick');
+    const { found } = this.current;
+    const from = (found && this.tiles.get(found)?.getBoundingClientRect()) ?? null;
+    this.set({ wall: on });
+    if (on) this.theatre?.spread(found);
+    else this.line(found, from);
   }
 
   /** 棚の中身が変わった（読み終わった、見本を切りかえた） */
@@ -510,22 +553,25 @@ export class Room {
     if (this.current.view === 'find') this.openFind(this.current.found);
   }
 
-  private filter(query: string): void {
+  private filter(query: string, drafting = false): void {
     if (query === this.query) return;
-    this.query = query;
-    const words = query.toLowerCase().split(/[\s　]+/).filter(Boolean);
+    const words = plain(query).split(/\s+/).filter(Boolean);
     const all = this.kit?.market() ?? [];
-    this.shown = all.filter((thing) => {
-      const text = `${thing.name} ${thing.words} ${thing.line ?? ''} ${thing.maker ?? ''}`.toLowerCase();
-      return words.every((word) => text.includes(word));
+    const shown = all.filter((thing) => {
+      const text = plain(`${thing.name} ${thing.words} ${thing.line ?? ''} ${thing.maker ?? ''}`);
+      return words.every((word) => text.includes(word)) || [query, plain(query)].some((said) => thing.host.means?.(thing, said));
     });
-    this.set({ found: this.shown[0] ?? null, none: this.kit !== null && this.shown.length === 0 });
-    this.theatre?.row(this.shown, 0);
+    // 変換の途中の字では、「ない」と言わない
+    if (drafting && shown.length === 0) return;
+    this.query = query;
+    const found = shown[0] ?? null;
+    this.set({ shown, found, none: this.kit !== null && !found });
+    this.line(found);
   }
 
   /** 台の真ん中に、この物が来た */
   center(index: number): void {
-    const found = this.shown[index];
+    const found = this.current.shown[index];
     if (!found || found === this.current.found) return;
     feel('tick');
     this.set({ found });
@@ -533,8 +579,9 @@ export class Room {
 
   /** となりへ */
   move(by: number): void {
-    const at = this.current.found ? this.shown.indexOf(this.current.found) : 0;
-    const to = Math.min(this.shown.length - 1, Math.max(0, at + by));
+    const { found, shown, wall } = this.current;
+    if (wall) return;
+    const to = Math.min(shown.length - 1, Math.max(0, (found ? shown.indexOf(found) : 0) + by));
     if (this.theatre) this.theatre.pick(to);
     else this.center(to);
   }

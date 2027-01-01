@@ -1,4 +1,4 @@
-// 立体（three.js）の側。形のファイルの中身、字の後に読むこと、本当に描けること、触ると開いて部品の名前が出ること。
+// 立体（three.js）の側。形のファイルの中身、字の後に読むこと、本当に描けること、触ると開いて部品の名前が出ること、人に見せる絵。
 // 絵を描くので遅い。言葉の側の確かめは room.live.spec.ts。
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -68,6 +68,24 @@ async function bright(page: Page, { x, y }: { x: number; y: number }): Promise<n
     return dots.reduce((sum, value, at) => (at % 4 === 3 ? sum : sum + value), 0) / ((dots.length / 4) * 3);
   }, picture);
 }
+/** 人に見せる絵の、大きさ、角の色、物の所と字の所の、地でない点の割合 */
+const posterOf = (picture: Locator) =>
+  picture.evaluate(async (node: HTMLImageElement) => {
+    await node.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = node.naturalWidth;
+    canvas.height = node.naturalHeight;
+    const pen = canvas.getContext('2d', { willReadFrequently: true })!;
+    pen.drawImage(node, 0, 0);
+    const [red, green, blue] = pen.getImageData(4, 4, 1, 1).data;
+    const marked = (top: number, height: number) => {
+      const dots = pen.getImageData(0, top, canvas.width, height).data;
+      let count = 0;
+      for (let at = 0; at < dots.length; at += 4) if (Math.abs(dots[at] - red) + Math.abs(dots[at + 1] - green) + Math.abs(dots[at + 2] - blue) > 120) count += 1;
+      return count / (dots.length / 4);
+    };
+    return { width: canvas.width, height: canvas.height, corner: [red, green, blue], thing: marked(200, 1000), words: marked(1440, 240), note: marked(1860, 80) };
+  });
 const drawn = (page: Page, label: string, selector = '.room-spot') => expect.poll(() => inked(page, selector), { message: `${label} が描かれる`, timeout: SLOW }).toBeGreaterThan(0.02);
 
 /** この検査のブラウザは AR を開けないので、開けると答えさせる */
@@ -230,6 +248,60 @@ test.describe('描く', () => {
     }
   });
 
+  test('人に見せる：今の姿と明かりのまま、物と名前を1枚の絵にする。実物の写真でないと書く。マウスの端末では、保存する', async ({ page }) => {
+    const { name } = text.made.items.lamp;
+    const problems = problemsOf(page);
+    const sheet = page.getByRole('dialog', { name: text.show.title });
+    const open = async () => {
+      await page.goto('/made/lamp');
+      await drawn(page, 'lamp');
+      await page.getByRole('button', { name: text.more }).click();
+      await page.getByRole('button', { name: text.show.title }).click();
+      const picture = sheet.getByRole('img', { name: text.show.picture(name) });
+      await expect(picture).toBeVisible({ timeout: SLOW });
+      return posterOf(picture);
+    };
+    const day = await open();
+    expect(day).toMatchObject({ width: 1600, height: 2000, corner: [255, 255, 255] });
+    // 物、名前、注意の字が、みな描かれている
+    for (const part of ['thing', 'words', 'note'] as const) expect(day[part], part).toBeGreaterThan(0.01);
+    expect(await runAxe(page)).toEqual([]);
+    const saved = page.waitForEvent('download');
+    await sheet.getByRole('button', { name: text.show.save }).click();
+    expect((await saved).suggestedFilename()).toBe(`${name}.png`);
+    await expect(sheet).toBeHidden();
+
+    await page.addInitScript(() => localStorage.setItem('ld-lamp', 'off'));
+    const night = await open();
+    expect(night.corner).toEqual([0, 0, 0]);
+    for (const part of ['thing', 'words', 'note'] as const) expect(night[part], part).toBeGreaterThan(0.01);
+    expect(problems).toEqual([]);
+  });
+
+  test('並べて見る時は、絵が1つずつ描かれる。マウスを動かすと、台の上の物を、少し横から覗ける（動きを減らす設定では、動かない）', async ({ page }) => {
+    const problems = problemsOf(page);
+    await page.goto('/made');
+    await drawn(page, '見つけるの真ん中の物');
+    await page.getByRole('button', { name: text.find.spread }).click();
+    for (const index of MADE_SLUGS.keys()) await drawn(page, `${index} 番目の絵`, `.room-tiles li:nth-child(${index + 1}) canvas`);
+
+    const peek = async (x: number) => {
+      await page.mouse.move(x, 420);
+      await page.waitForTimeout(1500);
+      return photo(page, (await page.locator('.room-spot').boundingBox())!);
+    };
+    await page.goto('/made/lamp');
+    await drawn(page, 'lamp');
+    const left = await peek(4);
+    expect((await peek(386)).equals(left)).toBe(false);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload();
+    await drawn(page, 'lamp');
+    const still = await peek(4);
+    expect((await peek(386)).equals(still)).toBe(true);
+    expect(problems).toEqual([]);
+  });
+
   test('わたしの物の絵も描ける。まだ形のない物は、しずくで見せる', async ({ page }) => {
     const member = await visitorOf('member');
     await clear(member);
@@ -242,5 +314,36 @@ test.describe('描く', () => {
     await expect(big(page)).toHaveText(text.wants.says.received);
     expect(problems).toEqual([]);
     await clear(member);
+  });
+});
+
+test.describe('指の端末', () => {
+  test.describe.configure({ timeout: 150_000 });
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('人に見せる：端末の共有で送る。やめた時は、紙を開いたまま。送ったら、しまう', async ({ page }) => {
+    await page.addInitScript(() => {
+      const state = { refuse: true, given: [] as string[] };
+      Object.assign(window, { ldShare: state });
+      navigator.canShare = (data) => data?.files?.length === 1;
+      navigator.share = async (data) => {
+        if (state.refuse) throw new DOMException('やめた', 'AbortError');
+        state.given.push(...(data?.files ?? []).map((file) => `${file.name} ${file.type}`));
+      };
+    });
+    await page.goto('/made/lamp');
+    await drawn(page, 'lamp');
+    await page.getByRole('button', { name: text.more }).click();
+    await page.getByRole('button', { name: text.show.title }).click();
+    const sheet = page.getByRole('dialog', { name: text.show.title });
+    const send = sheet.getByRole('button', { name: text.show.send });
+    await expect(send).toBeEnabled({ timeout: SLOW });
+    await send.click();
+    await page.waitForTimeout(500);
+    await expect(sheet).toBeVisible();
+    await page.evaluate(() => ((window as unknown as { ldShare: { refuse: boolean } }).ldShare.refuse = false));
+    await send.click();
+    await expect(sheet).toBeHidden();
+    expect(await page.evaluate(() => (window as unknown as { ldShare: { given: string[] } }).ldShare.given)).toEqual([`${text.made.items.lamp.name}.png image/png`]);
   });
 });

@@ -25,9 +25,9 @@ export function SayBar({ view }: { view: ViewName }) {
   const input = useRef<HTMLInputElement>(null);
   const sent = useRef(-AGAIN);
   const [typed, setTyped] = useState('');
-  const write = (words: string) => {
+  const write = (words: string, drafting = false) => {
     setTyped(words);
-    room.type(words);
+    room.type(words, drafting);
   };
 
   const finding = view === 'find';
@@ -78,7 +78,9 @@ export function SayBar({ view }: { view: ViewName }) {
     const words = typed.trim();
     const rect = input.current?.getBoundingClientRect() ?? null;
     if (finding) {
-      if (screen.found) {
+      // 並べて見ている時は、絞った一覧を見せる。1つずつの時は、真ん中の物の部屋へ
+      if (screen.wall && !screen.none) input.current?.blur();
+      else if (screen.found) {
         input.current?.blur();
         room.visit();
       } else if (words) room.say(words, rect);
@@ -106,7 +108,8 @@ export function SayBar({ view }: { view: ViewName }) {
         enterKeyHint={finding ? 'search' : 'send'}
         aria-label={label}
         aria-placeholder={hint}
-        onChange={(event) => write(event.target.value)}
+        onChange={(event) => write(event.target.value, (event.nativeEvent as InputEvent).isComposing)}
+        onCompositionEnd={(event) => write(event.currentTarget.value)}
         onFocus={() => room.attend(true)}
         onBlur={() => room.attend(false)}
       />

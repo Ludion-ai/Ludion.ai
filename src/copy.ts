@@ -653,11 +653,12 @@ export const copy = {
   },
   about: {
     pageTitle: '運営者 · Ludion',
-    description: 'Ludion を運営している人と、作品のライセンス、問い合わせ先を書いています。',
+    description: 'Ludion を運営している人と、問い合わせ先を書いています。',
     heading: '運営者',
-    intro: 'Ludion は、UIの作品を集めたサイトです。作り手が置いた画面や部品を見て、コードをコピーして、自分のサイトで使えます。',
+    /** 準備中のページの説明と同じ文。SITE_MODE を live にするときは、「今は準備中です」を外す */
+    intro: 'Ludion はあなたのための電子の道具を AI が設計し、1個から作って届ける場になります。今は準備中です。',
     operator: { term: '運営', detail: '個人（Lattice）' },
-    license: { term: 'ライセンス', detail: '作品のライセンスは MIT です。コピーしたコードの1行目に、作者のクレジット行が残ります。' },
+    license: { term: 'ライセンス', detail: 'サイトのコードは FSL-1.1-MIT で公開しています。2026年12月まで公開していた UI の作品は、MIT のままです。' },
     contact: { term: '問い合わせ先' },
     privacy: 'プライバシーについて',
   },

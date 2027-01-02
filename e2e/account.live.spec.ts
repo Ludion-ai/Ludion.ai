@@ -75,23 +75,23 @@ test.describe('入口', () => {
 test.describe('プロフィール', () => {
   test('変えて、読み直しても残る。x と サイトは https だけ', async ({ page }) => {
     await openAccount(page, newLogin('profile'), '/account#profile');
-    const name = page.getByLabel('表示の名前');
+    const name = page.getByLabel('表示名');
     await expect(name).toBeVisible();
     await name.fill('新しい名前');
     await page.getByLabel('X の URL').fill('https://x.com/someone');
-    await page.getByLabel('自分のサイトの URL').fill('https://someone.example/');
-    await page.getByRole('button', { name: '保存する' }).click();
+    await page.getByLabel('ウェブサイトの URL').fill('https://someone.example/');
+    await page.getByRole('button', { name: '保存' }).click();
     await expect(page.getByText('保存しました')).toBeVisible();
 
     await page.reload();
-    await expect(page.getByLabel('表示の名前')).toHaveValue('新しい名前');
+    await expect(page.getByLabel('表示名')).toHaveValue('新しい名前');
     await expect(page.getByLabel('X の URL')).toHaveValue('https://x.com/someone');
-    await expect(page.getByLabel('自分のサイトの URL')).toHaveValue('https://someone.example/');
+    await expect(page.getByLabel('ウェブサイトの URL')).toHaveValue('https://someone.example/');
 
-    await page.getByLabel('自分のサイトの URL').fill('http://someone.example/');
-    await page.getByRole('button', { name: '保存する' }).click();
-    await expect(page.getByText('https:// で始まる URL を入れてください')).toBeVisible();
-    await expect(page.getByLabel('自分のサイトの URL')).toHaveAttribute('aria-invalid', 'true');
+    await page.getByLabel('ウェブサイトの URL').fill('http://someone.example/');
+    await page.getByRole('button', { name: '保存' }).click();
+    await expect(page.getByText('https:// で始まる URL を入力してください')).toBeVisible();
+    await expect(page.getByLabel('ウェブサイトの URL')).toHaveAttribute('aria-invalid', 'true');
 
     await backToList(page);
     await expect(page).toHaveURL('/account');
@@ -140,11 +140,11 @@ test.describe('プロフィール', () => {
     const login = newLogin('escape');
     await openAccount(page, login, '/account#profile');
     const evil = '<img src=x onerror=alert(1)>';
-    await page.getByLabel('表示の名前').fill(evil);
-    await page.getByRole('button', { name: '保存する' }).click();
+    await page.getByLabel('表示名').fill(evil);
+    await page.getByRole('button', { name: '保存' }).click();
     await expect(page.getByText('保存しました')).toBeVisible();
     await page.reload();
-    await expect(page.getByLabel('表示の名前')).toHaveValue(evil);
+    await expect(page.getByLabel('表示名')).toHaveValue(evil);
     await backToList(page);
     await expect(sheet(page).getByText(evil, { exact: true })).toBeVisible();
     expect(await page.locator('img[src="x"]').count()).toBe(0);
@@ -244,25 +244,25 @@ test.describe('handle の決まり', () => {
     const login = newLogin('screen');
     await openAccount(page, login, '/account#profile');
     const input = page.getByLabel('ユーザー名');
-    const button = page.getByRole('button', { name: '変える' });
+    const button = page.getByRole('button', { name: '変更' });
     await expect(input).toHaveValue(login);
     await expect(button).toBeDisabled();
 
     await input.fill('ab');
-    await expect(page.getByText('英小文字、数字、_ で3〜20文字にしてください')).toBeVisible();
+    await expect(page.getByText('英小文字、数字、_ を使用し、3〜20文字で入力してください')).toBeVisible();
     await expect(button).toBeDisabled();
     await input.fill('admin');
-    await expect(page.getByText('このユーザー名は使えません')).toBeVisible();
+    await expect(page.getByText('このユーザー名は使用できません')).toBeVisible();
     await expect(button).toBeDisabled();
     await input.fill(other);
-    await expect(page.getByText('ほかの人が使っています')).toBeVisible();
+    await expect(page.getByText('他の利用者が使用しています')).toBeVisible();
     await expect(button).toBeDisabled();
 
     const wanted = newLogin('fresh');
     await input.fill(wanted);
-    await expect(page.getByText('使えます', { exact: true })).toBeVisible();
+    await expect(page.getByText('使用できます', { exact: true })).toBeVisible();
     await button.click();
-    await expect(page.getByText('変えました')).toBeVisible();
+    await expect(page.getByText('変更しました')).toBeVisible();
     await page.reload();
     await expect(input).toHaveValue(wanted);
     await backToList(page);
@@ -283,7 +283,7 @@ test.describe('ログインの手段', () => {
     const login = newLogin('method');
     await openAccount(page, login, '/account#login');
     await expect(page.getByText(`（${login}）`)).toBeVisible();
-    await expect(page.getByText('ほかに手段がないので、外せません')).toBeVisible();
+    await expect(page.getByText('他にログイン方法がないため、解除できません')).toBeVisible();
 
     const response = await page.request.post('/api/account/identities/github/remove', { headers: { Origin: ownOrigin() } });
     expect(response.status()).toBe(409);
@@ -412,8 +412,8 @@ test.describe('ログイン中の端末', () => {
     await loggedIn(login);
     await openAccount(page, login, '/account#sessions');
     await expect(page.getByText('この端末')).toBeVisible();
-    await page.getByRole('button', { name: 'ほかの端末を全部ログアウト' }).click();
-    await expect(page.getByRole('button', { name: 'ほかの端末を全部ログアウト' })).toHaveCount(0);
+    await page.getByRole('button', { name: '他の端末をすべてログアウト' }).click();
+    await expect(page.getByRole('button', { name: '他の端末をすべてログアウト' })).toHaveCount(0);
     await page.getByRole('button', { name: /にログインした端末をログアウト$/ }).click();
     await expect(page).toHaveURL('/');
     await expect(page.getByRole('link', { name: 'ログイン', exact: true })).toBeVisible();
@@ -423,7 +423,7 @@ test.describe('ログイン中の端末', () => {
     const login = newLogin('logout');
     const other = await loggedIn(login);
     await openAccount(page, login);
-    await expect(sheet(page).getByRole('link', { name: /^端末/ })).toContainText('2 台');
+    await expect(sheet(page).getByRole('link', { name: /^ログイン中の端末/ })).toContainText('2 台');
     const revoke = (url: URL) => /^\/api\/account\/sessions\/(?!revoke-others)/.test(url.pathname);
     await page.route(revoke, (route) => route.fulfill({ status: 500, json: { error: 'internal_error' } }));
     await sheet(page).getByRole('button', { name: 'ログアウト' }).click();
@@ -461,7 +461,7 @@ test.describe('ログイン中の端末', () => {
     await loggedIn(login);
     await openAccount(page, login, '/account#sessions');
     await page.route('**/api/account/sessions/revoke-others', (route) => route.fulfill({ status: 500, json: { error: 'internal_error' } }));
-    await page.getByRole('button', { name: 'ほかの端末を全部ログアウト' }).click();
+    await page.getByRole('button', { name: '他の端末をすべてログアウト' }).click();
     await expect(page.getByText('ログアウトできませんでした')).toBeVisible();
   });
 });
@@ -597,7 +597,7 @@ test.describe('退会', () => {
     await page.getByRole('link', { name: '退会', exact: true }).click();
     await expect(page).toHaveURL('/account/delete');
     await expect(page.getByRole('heading', { name: '退会', level: 1 })).toBeVisible();
-    await expect(page.getByText('いいねとしおり')).toBeVisible();
+    await expect(page.getByText('いいね、ブックマーク')).toBeVisible();
     await expect(page.getByText('コピーされたコードのクレジット行', { exact: false })).toBeVisible();
     await expect(page).toHaveTitle('退会 · Ludion');
     // 作品のない人には作品の行を出さない
@@ -607,11 +607,11 @@ test.describe('退会', () => {
     await ageSession(id);
     await page.reload();
     await expect(page.getByRole('button', { name: '退会する' })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'GitHub でもう一度ログインする' }).last()).toHaveAttribute('href', '/auth/github?intent=reauth&next=%2Faccount%2Fdelete');
-    await page.getByRole('link', { name: 'GitHub でもう一度ログインする' }).last().click();
+    await expect(page.getByRole('link', { name: 'GitHub で再度ログイン' }).last()).toHaveAttribute('href', '/auth/github?intent=reauth&next=%2Faccount%2Fdelete');
+    await page.getByRole('link', { name: 'GitHub で再度ログイン' }).last().click();
     await expect(page).toHaveURL('/account/delete');
 
-    await page.getByRole('link', { name: 'やめる' }).click();
+    await page.getByRole('link', { name: 'キャンセル' }).click();
     await expect(page).toHaveURL('/account');
     await page.goBack();
 
@@ -631,9 +631,9 @@ test.describe('退会', () => {
     await ageSession(id);
     await page.reload();
     await page.context().addCookies([{ name: 'fake_user', value: other, url: FAKE_GITHUB }]);
-    await page.getByRole('link', { name: 'GitHub でもう一度ログインする' }).click();
+    await page.getByRole('link', { name: 'GitHub で再度ログイン' }).click();
     await expect(page).toHaveURL('/account/delete?error=reauth_mismatch');
-    await expect(page.getByRole('alert')).toContainText('別のアカウント');
+    await expect(page.getByRole('alert')).toContainText('異なるアカウント');
     await expect(page.getByText(`@${login}`)).toBeVisible();
   });
 
@@ -645,7 +645,7 @@ test.describe('英語', () => {
     await openAccount(page, login, '/en/account');
     await expect(page.getByRole('dialog', { name: 'Account' })).toContainText(`@${login}`);
     await page.goto('/en/account/delete');
-    await expect(page.getByRole('heading', { name: 'Delete account', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Account deletion', level: 1 })).toBeVisible();
   });
 });
 
@@ -653,7 +653,7 @@ test.describe('英語', () => {
 const SCREENS: readonly (readonly [path: string, heading: (login: string) => string | RegExp])[] = [
   ['/account', (login) => new RegExp(login)],
   ['/account#profile', () => 'プロフィール'],
-  ['/account#login', () => 'ログインの手段'],
+  ['/account#login', () => 'ログイン方法'],
   ['/account#sessions', () => 'ログイン中の端末'],
   ['/account/delete', () => '退会'],
 ];

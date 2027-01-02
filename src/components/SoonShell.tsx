@@ -40,7 +40,7 @@ function Frame() {
         <Outlet />
       </main>
       <footer data-foot className="bg-site-field px-6 py-8 md:px-10 md:py-10">
-        <nav aria-label={copy.siteInfo.label} className="mx-auto flex max-w-[980px] flex-wrap justify-center gap-x-6">
+        <nav aria-label={copy.siteInfo.label} className="mx-auto grid max-w-[980px] grid-cols-[auto_auto] justify-center gap-x-10 sm:flex sm:flex-wrap sm:gap-x-6">
           <Link to="/privacy" className={FOOT_LINK}>
             {copy.siteInfo.privacy}
           </Link>

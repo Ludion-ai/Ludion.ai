@@ -35,8 +35,8 @@ test.describe('公開の文', () => {
       // 読み上げでは、欲しい物の入力の説明として読まれる
       await expect(want.getByLabel(text.want), path).toHaveAccessibleDescription(text.bulk);
     }
-    expect(copy.soon.want.bulk).toBe('同じ物を何台か作りたい人、自分のお客さんに届けたい人もそう書いてください。');
-    expect(copyEn.soon.want.bulk).toBe('If you want several of the same thing, or want to deliver it to your own customers, tell us that too.');
+    expect(copy.soon.want.bulk).toBe('複数台の製作や、ご自身の顧客への提供を希望される場合は、その旨をご記入ください。');
+    expect(copyEn.soon.want.bulk).toBe('If you require multiple units, or intend to supply them to your own customers, please state so.');
   });
 });
 
@@ -110,7 +110,7 @@ test.describe('準備中のページの見た目', () => {
       await expect(page.locator('[data-want]')).toContainText(text.want.privacy);
       await expect(page.locator('[data-want-privacy]')).toHaveAttribute('data-want-privacy', 'plain');
     }
-    expect(copy.soon.want.privacy).toBe('名前、メールアドレス、IP アドレスは集めません。');
+    expect(copy.soon.want.privacy).toBe('名前、メールアドレス、IP アドレスは収集しません。');
     // 題のうしろは暗い舞台。上の帯は、その上に浮く。人の場所（ログイン、アバター）は、準備中のページには出さない
     await page.goto('/');
     expect(await page.locator('[data-soon-top]').evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgb(11, 11, 15)');

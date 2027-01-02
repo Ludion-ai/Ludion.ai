@@ -1,17 +1,17 @@
-# 脆弱性の知らせ方 / Security
+# 脆弱性の報告 / Security
 
-ludion.ai か、このリポジトリのコードに脆弱性を見つけたときは、Issue や pull request に書かずに、メールで知らせてください。
+ludion.ai または本リポジトリのコードに脆弱性を発見した場合は、Issue や pull request に記載せず、メールでご報告ください。
 
 **ludion-support@googlegroups.com**
 
-- 何が起きるか
-- 再現の手順（URL、使ったブラウザ、送った要求）
-- 分かれば、影響の範囲
+- 発生する事象
+- 再現手順（URL、使用したブラウザ、送信した要求）
+- 判明している場合は、影響の範囲
 
-できるだけ早く確かめて返事をします。直すまでは、内容を公開しないでください。
+可能な限り速やかに確認し、回答します。修正が完了するまでは、内容を公開しないでください。
 
-試すときは、自分のアカウントだけを使ってください。大量の要求で止める試しと、ほかの人のアカウントやデータに触る試しは、しないでください。
+検証には、ご自身のアカウントのみを使用してください。大量の要求によりサービスを停止させる検証、および他の利用者のアカウントやデータにアクセスする検証は行わないでください。
 
 ---
 
-If you find a vulnerability in ludion.ai or in this repository, please don't open a public issue or pull request. Email **ludion-support@googlegroups.com** with what happens, how to reproduce it, and the impact if you know it. Please keep it private until we have fixed it, test only with your own account, and don't try denial of service or touch anyone else's account or data.
+If you discover a vulnerability in ludion.ai or in this repository, please do not open a public issue or pull request. Send an email to **ludion-support@googlegroups.com** describing what occurs, how to reproduce it, and the impact, if known. Please keep it private until it has been fixed, test only with your own account, and do not attempt denial of service or access the accounts or data of other users.

@@ -118,8 +118,8 @@ test.describe('パスキーを使えない origin', () => {
     await page.goto('/login');
     await expect(page.getByRole('link', { name: 'GitHub でログイン' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'パスキーでログイン' })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'パスキーでアカウントを作る' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: '回復のコードで入る' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'パスキーでアカウントを作成' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '回復コードを使用' })).toHaveCount(0);
     for (const path of ['/auth/passkey/login/options', '/auth/passkey/register/options', '/auth/passkey/recovery']) {
       expect((await new Visitor().post(path, {})).status, path).toBe(404);
     }
@@ -643,23 +643,23 @@ test.describe('通し（ブラウザ）', () => {
     await page.getByRole('link', { name: 'Google でログイン' }).click();
 
     await expect(page).toHaveURL('/signup');
-    await expect(page).toHaveTitle('ユーザー名を決める · Ludion');
+    await expect(page).toHaveTitle('ユーザー名の設定 · Ludion');
     const input = page.getByLabel('ユーザー名');
     await expect(input).not.toHaveValue('');
-    await expect(page.getByText('使えます', { exact: true })).toBeVisible();
+    await expect(page.getByText('使用できます', { exact: true })).toBeVisible();
 
     await input.fill('admin');
-    await expect(page.getByText('このユーザー名は使えません')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'はじめる' })).toBeDisabled();
+    await expect(page.getByText('このユーザー名は使用できません')).toBeVisible();
+    await expect(page.getByRole('button', { name: '登録' })).toBeDisabled();
     await input.fill(login);
-    await expect(page.getByText('使えます', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'はじめる' }).click();
+    await expect(page.getByText('使用できます', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '登録' }).click();
     await expect(page).toHaveURL('/made');
 
     await page.goto('/account#login');
     await expect(page.getByText(`（Name of ${login}）`)).toBeVisible();
-    await expect(page.getByText('ほかに手段がないので、外せません')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'GitHub を足す' })).toBeVisible();
+    await expect(page.getByText('他にログイン方法がないため、解除できません')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'GitHub を追加' })).toBeVisible();
 
     await context.clearCookies({ name: 'ld_session' });
     await page.goto('/login?next=/made');
@@ -669,8 +669,8 @@ test.describe('通し（ブラウザ）', () => {
 
   test('途中の状態がないと、ログインへ戻す案内を出す', async ({ page }) => {
     await page.goto('/signup');
-    await expect(page.getByText('時間がたちました。もう一度ログインしてください')).toBeVisible();
-    await page.getByRole('link', { name: 'ログインの画面へ' }).click();
+    await expect(page.getByText('有効期限が切れました。再度ログインしてください')).toBeVisible();
+    await page.getByRole('link', { name: 'ログイン画面へ' }).click();
     await expect(page).toHaveURL('/login');
   });
 
@@ -683,33 +683,33 @@ test.describe('通し（ブラウザ）', () => {
       { name: 'fake_google', value: taken, url: FAKE_GOOGLE },
     ]);
     await page.goto(`/auth/github?next=${encodeURIComponent('/account#login')}`);
-    await page.getByRole('link', { name: 'Google を足す' }).click();
+    await page.getByRole('link', { name: 'Google を追加' }).click();
     await expect(page).toHaveURL('/account?error=identity_taken#login');
-    await expect(page.getByRole('alert')).toContainText('ほかのアカウントに結ばれています');
+    await expect(page.getByRole('alert')).toContainText('他のアカウントに登録されています');
 
     await context.addCookies([{ name: 'fake_google', value: login, url: FAKE_GOOGLE }]);
-    await page.getByRole('link', { name: 'Google を足す' }).click();
+    await page.getByRole('link', { name: 'Google を追加' }).click();
     await expect(page).toHaveURL('/account#login');
     await expect(page.getByText(`（Name of ${login}）`)).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Google を足す' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Google を追加' })).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Google を外す' }).click();
-    await expect(page.getByRole('link', { name: 'Google を足す' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'GitHub を外す' })).toHaveCount(0);
-    await expect(page.getByText('ほかに手段がないので、外せません')).toBeVisible();
+    await page.getByRole('button', { name: 'Google を解除' }).click();
+    await expect(page.getByRole('link', { name: 'Google を追加' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'GitHub を解除' })).toHaveCount(0);
+    await expect(page.getByText('他にログイン方法がないため、解除できません')).toBeVisible();
   });
 
   test('アカウントのページ：直近のログインがなければ、足す、外すの前にログインを求める', async ({ page, context }) => {
     const login = newLogin('gnotrecent');
     await context.addCookies([{ name: 'fake_user', value: login, url: FAKE_GITHUB }]);
     await page.goto(`/auth/github?next=${encodeURIComponent('/account#login')}`);
-    await expect(page.getByRole('link', { name: 'Google を足す' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Google を追加' })).toBeVisible();
     await ageSessions(await githubUser(login));
     await page.reload();
-    await expect(page.getByRole('link', { name: 'Google を足す' })).toHaveCount(0);
-    await page.getByRole('link', { name: 'GitHub でもう一度ログインする' }).click();
+    await expect(page.getByRole('link', { name: 'Google を追加' })).toHaveCount(0);
+    await page.getByRole('link', { name: 'GitHub で再度ログイン' }).click();
     await expect(page).toHaveURL('/account#login');
-    await expect(page.getByRole('link', { name: 'Google を足す' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Google を追加' })).toBeVisible();
   });
 });
 
@@ -727,8 +727,8 @@ test.describe('見た目', () => {
 
       await context.addCookies([{ name: 'fake_google', value: newLogin(`gaxe${width}`), url: FAKE_GOOGLE }]);
       await page.getByRole('link', { name: 'Google でログイン' }).click();
-      await expect(page.getByRole('button', { name: 'はじめる' })).toBeVisible();
-      await expect(page.getByText('使えます', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: '登録' })).toBeVisible();
+      await expect(page.getByText('使用できます', { exact: true })).toBeVisible();
       expect(await runAxe(page)).toEqual([]);
       expect(await pageOverflow(page)).toBe(0);
     });
@@ -742,7 +742,7 @@ test.describe('見た目', () => {
     await page.goto(`/login?next=${encodeURIComponent('/?q=abc')}`);
     await expect(page.getByRole('link', { name: 'Google でログイン' })).toBeVisible();
     await page.goto('/signup');
-    await expect(page.getByRole('link', { name: 'ログインの画面へ' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'ログイン画面へ' })).toBeVisible();
     expect(errors).toEqual([]);
   });
 });

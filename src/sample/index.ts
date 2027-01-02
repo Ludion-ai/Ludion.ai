@@ -11,14 +11,14 @@ import { gather, type Extra, type Kind } from './kinds';
 const STORE = 'ld-samples';
 /** 頼んでから届くまでの日数と、途中の段の日 */
 const ARRIVES = 14;
-const LATER = '閉じても大丈夫です。できたら知らせます。';
-const CANNOT = 'この見本では、まだできません。';
+const LATER = 'この画面を閉じても処理を継続します。完了後に通知します。';
+const CANNOT = 'この見本では対応していません。';
 /** 出してから、だれかが買うまでの秒 */
 const SELLS = 12;
-const SHARE = 'あなたの取り分は、まだ決めていません。';
+const SHARE = '収益の配分は未定です。';
 /** 欄にかわるがわる見せる言葉のうち、した後は反対になる物（いつでも戻せるように） */
-const NIGHT = { on: '夜にして', off: '朝にして' } as const;
-const BLACK = { on: '黒くして', off: '白くして' } as const;
+const NIGHT = { on: '室内灯を消す', off: '室内灯を点ける' } as const;
+const BLACK = { on: '黒に変更', off: '白に変更' } as const;
 /** これより濃い色は、黒（thing.tone） */
 const DARK = 0.5;
 
@@ -32,13 +32,13 @@ interface Step {
 }
 
 const STEPS: Partial<Record<Phase, Step>> = {
-  think: { stays: 2, next: 'shape', big: '考えています。', sub: LATER },
-  shape: { stays: 2.2, next: 'check', big: '形にしています。', sub: LATER },
-  check: { stays: 2.8, next: 'ok', big: '確かめています。', sub: LATER },
-  parts: { stays: 3.4, next: 'build', big: '部品を集めています。', sub: 2 },
+  think: { stays: 2, next: 'shape', big: '要件を確認しています。', sub: LATER },
+  shape: { stays: 2.2, next: 'check', big: '設計しています。', sub: LATER },
+  check: { stays: 2.8, next: 'ok', big: '検証しています。', sub: LATER },
+  parts: { stays: 3.4, next: 'build', big: '部品を調達しています。', sub: 2 },
   build: { stays: 2.6, next: 'test', big: '組み立てています。', sub: 8 },
-  test: { stays: 3.4, next: 'ship', big: '動くか試しています。', sub: 11 },
-  ship: { stays: 2.9, next: 'box', big: '送りました。', sub: 12 },
+  test: { stays: 3.4, next: 'ship', big: '動作を検査しています。', sub: 11 },
+  ship: { stays: 2.9, next: 'box', big: '発送しました。', sub: 12 },
 };
 
 interface Note {
@@ -82,6 +82,8 @@ const dayText = (time: number): string => {
   return `${day.getMonth() + 1}月${day.getDate()}日`;
 };
 const yen = (price: number): string => `${price.toLocaleString('ja-JP')} 円`;
+/** この端末に残っている文が、前の言い方なら、今の言い方に直す */
+const renew = (kind: Kind | null, was: string, key: 'words' | 'name' | 'line'): string => (kind?.once?.includes(was) ? kind[key] : was);
 
 function read(): Store | null {
   try {
@@ -107,7 +109,10 @@ export class Sample implements Source, Kit {
     this.real = real;
     this.kinds = gather(more);
     const posts = read()?.posts ?? [];
-    this.posts = posts.filter((post) => this.knows(post));
+    this.posts = posts.filter((post) => this.knows(post)).map((post) => {
+      const kind = this.kinds.of(post.kind);
+      return { ...post, name: renew(kind, post.name, 'name'), line: renew(kind, post.line, 'line') };
+    });
     this.aside.posts = posts.filter((post) => !this.knows(post));
     this.shelf = [...this.posts.map((post) => this.shownOf(post)), ...this.kinds.row.map((name) => this.show(name))];
   }
@@ -128,7 +133,9 @@ export class Sample implements Source, Kit {
   async load(): Promise<readonly Thing[]> {
     const saved = read()?.things ?? this.seeds();
     this.aside.things = saved.filter((one) => !this.knows(one));
-    return saved.filter((one) => this.knows(one)).map(({ kind, born, held, ...part }) => this.make(part, { kind, born, held }));
+    return saved
+      .filter((one) => this.knows(one))
+      .map(({ kind, born, held, words, ...part }) => this.make({ ...part, words: renew(kind === null ? null : this.kinds.of(kind), words, 'words') }, { kind, born, held }));
   }
 
   async open(path: string): Promise<Thing | null> {
@@ -198,9 +205,9 @@ export class Sample implements Source, Kit {
     say: (thing) => {
       const kind = this.kind(thing);
       if (!kind || (thing.phase !== 'ok' && thing.phase !== 'here')) return null;
-      if (thing.phase === 'ok') return { label: '変えたいこと', hints: this.changes(thing, kind) };
+      if (thing.phase === 'ok') return { label: '変更内容', hints: this.changes(thing, kind) };
       const talk = kind.talk.map((words) => (words === NIGHT.on && this.room.snapshot().night ? NIGHT.off : words));
-      return { label: '話しかける', hints: this.postOf(thing) ? talk : [...talk, '見つけるに出して'] };
+      return { label: '製品への指示', hints: this.postOf(thing) ? talk : [...talk, '出品する'] };
     },
     hear: (thing, words) => this.hear(thing, words),
     next: (thing) => {
@@ -212,18 +219,18 @@ export class Sample implements Source, Kit {
       return kind.ruler ? 'lack' : 'ok';
     },
     news: (thing) => {
-      const text: Partial<Record<Phase, string>> = { lack: '答えが出ました', ok: '作れます', none: '答えられませんでした', box: '届きました' };
+      const text: Partial<Record<Phase, string>> = { lack: '検証が完了しました', ok: '製作可能です', none: '判定できませんでした', box: '到着しました' };
       const said = text[thing.phase];
-      return said ? `${thing.name}、${said}` : null;
+      return said ? `${thing.name}：${said}` : null;
     },
     state: (thing) => {
       const { phase } = thing;
-      if (phase === 'here') return '手元にあります';
-      if (phase === 'box') return '届きました';
-      if (phase === 'lack') return '決めることがあります';
-      if (phase === 'ok') return '作れます';
-      if (phase === 'none') return '答えられませんでした';
-      return isOrdered(thing) ? `${this.arrival(thing)}に届きます` : '考えています';
+      if (phase === 'here') return '納品済み';
+      if (phase === 'box') return '到着済み、未開封';
+      if (phase === 'lack') return '要確認';
+      if (phase === 'ok') return '製作可能';
+      if (phase === 'none') return '判定不可';
+      return isOrdered(thing) ? `${this.arrival(thing)} 到着予定` : '設計中';
     },
     facts: (thing) => this.facts(thing),
     offer: (thing) => this.offer(thing),
@@ -245,22 +252,22 @@ export class Sample implements Source, Kit {
     const step = STEPS[phase];
     if (step) {
       const { born, held } = this.noteOf(thing);
-      if (held) return { big: step.big, sub: `${this.arrival(thing)}に届きます` };
+      if (held) return { big: step.big, sub: `${this.arrival(thing)} 到着予定` };
       return { big: step.big, sub: typeof step.sub === 'string' ? step.sub : dayText(born + step.sub * DAY) };
     }
-    if (phase === 'none' || !kind) return { big: 'まだ、答えられません。', sub: 'Ludion の人が読んで、考えます。' };
+    if (phase === 'none' || !kind) return { big: '現時点では判定できません。', sub: '担当者が内容を確認し、検討します。' };
     if (phase === 'lack') return kind.lack?.(thing.value) ?? { big: '', sub: '' };
-    if (phase === 'ok') return { big: '作れます。', sub: kind.line };
-    if (phase === 'box') return { big: '届きました。', sub: 'ふたを、上へ。' };
+    if (phase === 'ok') return { big: '製作可能です。', sub: kind.line };
+    if (phase === 'box') return { big: '到着しました。', sub: '蓋を上へスライドして開封してください。' };
     return { big: '', sub: '' };
   }
 
   private act(thing: Thing): Act | null {
     const kind = this.kind(thing);
     const { phase } = thing;
-    if (phase === 'none') return { key: { label: 'このまま頼む', note: 'ここからは、本当に届きます。', press: () => this.handOver(thing) } };
+    if (phase === 'none') return { key: { label: 'この内容で依頼', note: 'ここからは、実際の依頼として送信されます。', press: () => this.handOver(thing) } };
     if (phase === 'lack' && kind?.ruler) return { ruler: kind.ruler };
-    if (phase === 'ok' && kind) return { key: { label: `${yen(kind.price)}で作る`, note: `${dayText(Date.now() + ARRIVES * DAY)}に届きます`, press: () => this.room.sheet('pay') } };
+    if (phase === 'ok' && kind) return { key: { label: `${yen(kind.price)}で製作`, note: `${dayText(Date.now() + ARRIVES * DAY)} 到着予定`, press: () => this.room.sheet('pay') } };
     return null;
   }
 
@@ -274,25 +281,25 @@ export class Sample implements Source, Kit {
   private hear(thing: Thing, words: string): Reply {
     const kind = this.kind(thing);
     if (!kind) return { say: CANNOT };
-    const open = /中|分解|ひら|開/.test(words);
-    if (/夜|電気を?(消|け)|部屋を?(暗|くら)/.test(words)) return { night: true };
-    if (/朝|昼|電気を?(つけ|付け)|部屋を?(明|あか)/.test(words)) return { night: false };
-    if (/実物|原寸|本当の大きさ/.test(words)) return { life: true };
+    const open = /中|内部|分解|ひら|開/.test(words);
+    if (/夜|(電気|室内灯)を?(消|け)|部屋を?(暗|くら)/.test(words)) return { night: true };
+    if (/朝|昼|(電気|室内灯)を?(つけ|付け|点)|部屋を?(明|あか)/.test(words)) return { night: false };
+    if (/実物|実寸|原寸|本当の大きさ/.test(words)) return { life: true };
     if (thing.phase === 'here') {
       if (open) return { open: true };
-      if (/黒|白|色|赤|青/.test(words)) return { say: '色は、届いたあとは変えられません。' };
-      if (/小さ|大き/.test(words)) return { say: '大きさは、届いたあとは変えられません。' };
-      if (/出して|出す|出品|売/.test(words)) return this.postOf(thing) ? { say: 'もう、見つけるに出ています。' } : { offer: true };
+      if (/黒|白|色|赤|青/.test(words)) return { say: '納品後に色を変更することはできません。' };
+      if (/小さ|大き|小型|大型|寸法/.test(words)) return { say: '納品後に寸法を変更することはできません。' };
+      if (/出して|出す|出品|売/.test(words)) return this.postOf(thing) ? { say: 'すでに出品しています。' } : { offer: true };
       const command = kind.commands.find(({ say }) => say.test(words));
       if (!command) return { say: CANNOT };
       return typeof command.reply === 'function' ? command.reply(words) : command.reply;
     }
     // まだ作る前：形も色も変えられる
     const tone = /黒/.test(words) ? 0.05 : /白/.test(words) ? 1 : undefined;
-    if (tone !== undefined) return { tone, say: `${tone < DARK ? '黒' : '白'}にしました。値段は同じです。`, seconds: 3.2 };
+    if (tone !== undefined) return { tone, say: `${tone < DARK ? '黒' : '白'}に変更しました。価格は変わりません。`, seconds: 3.2 };
     if (open) return { open: true };
     // 物理が許さない所へは、行けない
-    if (/小さ/.test(words) && kind.ruler && kind.words.includes('小さい')) return { value: kind.ruler.from, phase: 'lack' };
+    if (/小さ|小型/.test(words) && kind.ruler && /小さ|小型/.test(kind.words)) return { value: kind.ruler.from, phase: 'lack' };
     return { say: CANNOT };
   }
 
@@ -300,14 +307,14 @@ export class Sample implements Source, Kit {
     const kind = this.kind(thing);
     return {
       price: yen(kind?.price ?? 0),
-      when: `${dayText(Date.now() + ARRIVES * DAY)}に届きます`,
+      when: `${dayText(Date.now() + ARRIVES * DAY)} 到着予定`,
       rows: [
-        ['届け先', '見本市 見本 1-2-3'],
-        ['支払い', '見本カード •••• 0000'],
+        ['配送先', '見本市 見本 1-2-3'],
+        ['支払方法', '見本カード •••• 0000'],
       ] as const,
-      key: '買う',
-      done: '買いました',
-      note: '見本です。お金は動きません。',
+      key: '購入する',
+      done: '購入しました',
+      note: '見本です。決済は行われません。',
       buy,
     };
   }
@@ -316,17 +323,17 @@ export class Sample implements Source, Kit {
     const kind = this.kind(thing);
     const rows: [string, string][] = [];
     if (kind) {
-      rows.push(...kind.facts.map(([label, value]): [string, string] => [label, value]), ['値段', yen(kind.price)]);
-      if (thing.phase === 'here' || thing.phase === 'box') rows.push(['届いた日', this.arrival(thing)]);
-      else if (isOrdered(thing)) rows.push(['届く日', this.arrival(thing)]);
-      else rows.push(['今、頼むと', dayText(Date.now() + ARRIVES * DAY)]);
+      rows.push(...kind.facts.map(([label, value]): [string, string] => [label, value]), ['価格', yen(kind.price)]);
+      if (thing.phase === 'here' || thing.phase === 'box') rows.push(['到着日', this.arrival(thing)]);
+      else if (isOrdered(thing)) rows.push(['到着予定日', this.arrival(thing)]);
+      else rows.push(['現在の到着予定日', dayText(Date.now() + ARRIVES * DAY)]);
     }
     const deeds: Deed[] = [];
     if (kind && thing.phase === 'here') {
       const post = this.postOf(thing);
       deeds.push({
         key: 'post',
-        label: post ? '見つけるで見る' : '見つけるに出す',
+        label: post ? '製品一覧で表示' : '出品する',
         run: () => {
           const shown = post && this.shelf.find(({ path }) => path === post.path);
           if (shown) this.room.display(shown);
@@ -337,7 +344,7 @@ export class Sample implements Source, Kit {
     }
     deeds.push({
       key: 'remove',
-      label: 'この見本を消す',
+      label: 'この見本を削除',
       run: () => {
         this.room.back();
         this.room.library.remove(thing);
@@ -348,8 +355,8 @@ export class Sample implements Source, Kit {
       rows,
       notes: kind
         ? [
-            { title: '確かめたこと', text: kind.sure },
-            { title: 'まだのこと', text: kind.notYet },
+            { title: '検証済み', text: kind.sure },
+            { title: '未検証', text: kind.notYet },
           ]
         : [],
       deeds,
@@ -384,13 +391,13 @@ export class Sample implements Source, Kit {
   private readonly seller: Host = {
     lines: (thing) => {
       const mine = this.minePost(thing);
-      return { big: thing.name, sub: mine?.sold ? `${mine.sold} 個 売れました。` : (thing.line ?? '') };
+      return { big: thing.name, sub: mine?.sold ? `販売数：${mine.sold} 個` : (thing.line ?? '') };
     },
-    act: (thing) => (this.minePost(thing) ? null : { key: { label: `${thing.price ?? ''}で買う`, note: `${dayText(Date.now() + ARRIVES * DAY)}に届きます`, press: () => this.room.sheet('pay') } }),
+    act: (thing) => (this.minePost(thing) ? null : { key: { label: `${thing.price ?? ''}で購入`, note: `${dayText(Date.now() + ARRIVES * DAY)} 到着予定`, press: () => this.room.sheet('pay') } }),
     means: (thing, words) => this.kind(thing)?.match.test(words) ?? false,
     say: (thing) => {
       const kind = this.kind(thing);
-      return !kind || this.minePost(thing) ? null : { label: '変えたいこと', hints: this.changes(thing, kind) };
+      return !kind || this.minePost(thing) ? null : { label: '変更内容', hints: this.changes(thing, kind) };
     },
     hear: (thing, words) => this.hear(thing, words),
     state: (thing) => thing.price ?? '',
@@ -398,17 +405,17 @@ export class Sample implements Source, Kit {
       const kind = this.kind(thing);
       const mine = this.minePost(thing);
       const notes = [
-        { title: '確かめたこと', text: kind?.sure ?? '' },
-        { title: 'まだのこと', text: kind?.notYet ?? '' },
+        { title: '検証済み', text: kind?.sure ?? '' },
+        { title: '未検証', text: kind?.notYet ?? '' },
       ];
-      if (!mine) return { rows: [...(kind?.facts ?? []), ['作った人', thing.maker ?? ''], ['値段', thing.price ?? '']], notes };
+      if (!mine) return { rows: [...(kind?.facts ?? []), ['設計者', thing.maker ?? ''], ['価格', thing.price ?? '']], notes };
       return {
-        rows: [...(kind?.facts ?? []), ['値段', thing.price ?? ''], ['売れた数', `${mine.sold} 個`], ['取り分', 'まだ決めていません']],
+        rows: [...(kind?.facts ?? []), ['価格', thing.price ?? ''], ['販売数', `${mine.sold} 個`], ['収益の配分', '未定']],
         notes,
         deeds: [
           {
             key: 'unpost',
-            label: '見つけるから下げる',
+            label: '出品を取り下げる',
             run: () => {
               this.unpost(thing);
               return null;
@@ -430,7 +437,7 @@ export class Sample implements Source, Kit {
     const thing = this.show(post.kind);
     const { shape } = thing;
     // 棚には、同じ形の物がもう1つあるので、別の役者にする
-    return Object.assign(thing, { path: post.path, name: post.name, line: post.line, tone: post.tone, maker: 'あなた', shape: shape && { ...shape, key: `${shape.key}${post.path}` } });
+    return Object.assign(thing, { path: post.path, name: post.name, line: post.line, tone: post.tone, maker: 'お客様', shape: shape && { ...shape, key: `${shape.key}${post.path}` } });
   }
 
   /** 出した物の道（元の物の番号の、終わりの1字を変えた物） */
@@ -462,14 +469,14 @@ export class Sample implements Source, Kit {
   private offer(thing: Thing): Offer {
     const kind = this.kind(thing);
     return {
-      title: '見つけるに出す',
-      name: { label: '名前', value: thing.name },
-      line: { label: '1 行の説明', value: kind?.line ?? '' },
+      title: '製品の出品',
+      name: { label: '名称', value: thing.name },
+      line: { label: '概要', value: kind?.line ?? '' },
       price: yen(kind?.price ?? 0),
       share: SHARE,
-      key: '出す',
-      done: '出しました',
-      note: '見本です。この端末の中にだけ並びます。',
+      key: '出品する',
+      done: '出品しました',
+      note: '見本です。この端末の製品一覧にのみ表示されます。',
       post: (name, line) => this.room.display(this.post(thing, name, line)),
     };
   }
@@ -492,7 +499,7 @@ export class Sample implements Source, Kit {
     if (!this.posts.includes(post)) return;
     post.sold += 1;
     this.room.library.changed();
-    this.room.tell(shown, `見本さんが、${post.name}を買いました`);
+    this.room.tell(shown, `見本利用者が「${post.name}」を購入しました`);
     feel('done');
     if (this.room.thing === shown) this.room.refresh();
   }

@@ -610,11 +610,12 @@ export const copyEn: Copy = {
   },
   about: {
     pageTitle: 'About · Ludion',
-    description: 'Who runs Ludion, how the designs are licensed, and how to get in touch.',
+    description: 'Who runs Ludion, and how to get in touch.',
     heading: 'About',
-    intro: 'Ludion is a collection of UI designs. You can browse the screens and components that creators have shared, copy the code, and use it on your own site.',
+    /** 準備中のページの説明と同じ文。SITE_MODE を live にするときは、終わりの文を外す */
+    intro: 'Ludion is becoming a place where an AI designs an electronic tool just for you, and we make it, even a single one, and deliver it. We’re getting it ready now.',
     operator: { term: 'Operator', detail: 'An individual (Lattice)' },
-    license: { term: 'License', detail: 'Designs are licensed under MIT. A credit line naming the creator stays in the first line of the copied code.' },
+    license: { term: 'License', detail: 'The code of this site is public under FSL-1.1-MIT. The UI works published here until December 2026 stay under MIT.' },
     contact: { term: 'Contact' },
     privacy: 'Privacy',
   },

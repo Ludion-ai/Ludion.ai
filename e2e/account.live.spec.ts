@@ -597,7 +597,7 @@ test.describe('退会', () => {
     await page.getByRole('link', { name: '退会', exact: true }).click();
     await expect(page).toHaveURL('/account/delete');
     await expect(page.getByRole('heading', { name: '退会', level: 1 })).toBeVisible();
-    await expect(page.getByText('いいね、しおり')).toBeVisible();
+    await expect(page.getByText('いいね、ブックマーク')).toBeVisible();
     await expect(page.getByText('コピーされたコードのクレジット行', { exact: false })).toBeVisible();
     await expect(page).toHaveTitle('退会 · Ludion');
     // 作品のない人には作品の行を出さない

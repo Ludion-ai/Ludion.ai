@@ -6,7 +6,7 @@ import type { Kit, Room } from '../room/room';
 import { newId } from '../room/id';
 import type { Source } from '../room/library';
 import { isOrdered, makeThing, type Act, type Deed, type Facts, type Host, type Lines, type Offer, type Phase, type Reply, type Thing } from '../room/thing';
-import { gather, type Kind, type Kinds } from './kinds';
+import { gather, type Extra, type Kind } from './kinds';
 
 const STORE = 'ld-samples';
 /** 頼んでから届くまでの日数と、途中の段の日 */
@@ -102,7 +102,7 @@ export class Sample implements Source, Kit {
   /** まだ公開していない例を、読めなかった時の、その続き。見せずに、残しておく */
   private readonly aside: Store = { things: [], posts: [] };
 
-  constructor(room: Room, real: Kit, more?: Kinds) {
+  constructor(room: Room, real: Kit, more?: Extra) {
     this.room = room;
     this.real = real;
     this.kinds = gather(more);
@@ -509,7 +509,7 @@ export class Sample implements Source, Kit {
 let opened: Sample | null = null;
 
 /** 見本を始める。1度だけ作り、あとは同じ物を返す（この端末の続きが、2つに割れないように） */
-export function openSample(room: Room, real: Kit, more?: Kinds): Sample {
+export function openSample(room: Room, real: Kit, more?: Extra): Sample {
   opened ??= new Sample(room, real, more);
   return opened;
 }

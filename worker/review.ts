@@ -76,5 +76,12 @@ review.get('/examples.js', async (c) => {
   return c.body(object ? object.body : 'export default null;\n', 200, { 'Content-Type': 'text/javascript; charset=utf-8' });
 });
 
+/** その例の、立体の形（.shape）と、中の回路とプログラム（.inside）。同じ置き場に、手で置く。通す名前の形は、siteMode.ts が決める。 */
+review.get('/things/:file', async (c) => {
+  const object = await c.env.PARTS.get(`inside/things/${c.req.param('file')}`);
+  if (!object) return c.json({ error: 'not_found' }, 404);
+  return c.body(object.body, 200, { 'Content-Type': 'application/octet-stream' });
+});
+
 // 商品の棚の出し入れ（worker/products.ts）。運営だけ（上の確かめ）
 review.route('/products', productAdmin);

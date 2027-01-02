@@ -27,9 +27,11 @@ test('運営でない人（ログインしていない人、会員）：新し�
     }
     // 運営の返事の口と、まだ公開していない例は、運営でない人には、ないのと同じ
     expect((await visitor.post(`/api/review/wants/${ID}/reply`, { reply: 'x' })).status).toBe(404);
-    const examples = await visitor.fetch('/api/review/examples.js');
-    expect(examples.status).toBe(404);
-    expect(await examples.json()).toEqual({ error: 'not_found' });
+    for (const path of ['/api/review/examples.js', '/api/review/things/test-key.shape', '/api/review/things/test-key.inside']) {
+      const hidden = await visitor.fetch(path);
+      expect(hidden.status, path).toBe(404);
+      expect(await hidden.json(), path).toEqual({ error: 'not_found' });
+    }
   }
 });
 
@@ -70,4 +72,9 @@ test('運営は中へ入れる：新しい道が開く。共有のキャッシ�
   expect(examples.headers.get('Content-Type')).toBe('text/javascript; charset=utf-8');
   expect(examples.headers.get('Cache-Control')).toBe('private, no-store');
   expect(await examples.text()).toContain('TestBox');
+  const shape = await operator.fetch('/api/review/things/test-key.shape');
+  expect(shape.status).toBe(200);
+  expect(shape.headers.get('Cache-Control')).toBe('private, no-store');
+  expect((await shape.arrayBuffer()).byteLength).toBeGreaterThan(100_000);
+  expect((await operator.fetch('/api/review/things/no-such-thing.shape')).status).toBe(404);
 });

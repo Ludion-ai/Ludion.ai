@@ -2,9 +2,10 @@
 // 準備中（soon）と、全員に出す形（live）の2つを、それぞれ使い捨ての D1 と R2 で動かす。開発用の .wrangler/state には触らない。
 // ログインは、手元の偽の GitHub と偽の Google へ行く。本物の値が .dev.vars にあっても使わない。
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { peopleSql } from './people.mjs';
+import { PACKED, PROGRAM } from './test-inside.mjs';
 
 const root = join(import.meta.dirname, '..');
 const wrangler = join(root, 'node_modules/wrangler/bin/wrangler.js');
@@ -48,7 +49,18 @@ function server(mode, port, persistDir) {
   run([join(root, 'scripts/migrate.mjs')], persistDir);
   run([wrangler, 'd1', 'execute', 'ludion-app', '--local', '--persist-to', persistDir, '--command', peopleSql()], persistDir);
   // まだ公開していない例は、準備中の側にだけ置く（live の側は、置いていない時の形）
-  if (mode === 'soon') run([wrangler, 'r2', 'object', 'put', 'ludion-parts/inside/examples.js', '--local', '--persist-to', persistDir, '--file', join(root, 'scripts/test-examples.js')], persistDir);
+  if (mode === 'soon') {
+    const put = (name, file) => run([wrangler, 'r2', 'object', 'put', `ludion-parts/inside/${name}`, '--local', '--persist-to', persistDir, '--file', file], persistDir);
+    put('examples.js', join(root, 'scripts/test-examples.js'));
+    // 手で動かせる物：形は公開しているランプ、中の回路とプログラムは、テストの物
+    const made = join(root, 'dist/test_things');
+    mkdirSync(made, { recursive: true });
+    writeFileSync(join(made, 'key.inside'), PACKED);
+    writeFileSync(join(made, 'chip.inside'), PROGRAM);
+    put('things/test-key.shape', join(root, 'src/room/shapes/lamp.shape'));
+    put('things/test-key.inside', join(made, 'key.inside'));
+    put('things/test-chip.inside', join(made, 'chip.inside'));
+  }
   return spawn(
     process.execPath,
     [wrangler, 'dev', '-c', config, '--ip', '127.0.0.1', '--port', port, '--persist-to', persistDir, '--inspector-port', '0', '--show-interactive-dev-session=false'],

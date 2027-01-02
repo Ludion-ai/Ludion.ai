@@ -51,7 +51,7 @@ export function useKit(): void {
     } else {
       void Promise.all([loadMore(), locale === 'ja' && samples ? import('../../sample').catch(() => null) : null]).then(([more, sampled]) => {
         if (gone) return;
-        room.suggest([...(more?.ideas[locale] ?? []), ...ideas]);
+        room.suggest(more?.ideas[locale] ?? ideas);
         const sample = sampled?.openSample(room, kit, more?.kinds);
         if (sample) start([sample, wants, catalog], sample);
         else start([wants, catalog], kit);

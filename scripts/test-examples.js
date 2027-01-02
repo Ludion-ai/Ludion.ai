@@ -1,5 +1,5 @@
 // テストの「まだ公開していない例」（src/examples/more.ts）。本物は、このリポジトリに置かない。
-// 幅を変えられる、ただの箱。足りない答えと、つまみを通る道を確かめる。
+// 幅を変えられる、ただの箱（足りない答えと、つまみ）と、押している間だけ光る物（中の回路とプログラム。test-inside.mjs）。
 
 const WIDTH = 60;
 
@@ -30,11 +30,30 @@ export default (tools) => {
     }
   }
 
+  const { storedShape } = tools.shapes;
+  const at = (file) => `/api/review/things/${file}`;
   const shape = { key: 'test-box', load: async () => new TestBox() };
   const words = 'とにかく小さい、ためしの箱';
   return {
     ideas: { ja: [{ words, shape }], en: [{ words: 'The smallest test box possible', shape }] },
     kinds: {
+      testKey: {
+        words: 'おすと光る、ためしのボタン',
+        name: 'ためしのボタン',
+        line: '押している間だけ光ります。',
+        match: /ためしのボタン/,
+        price: 9800,
+        maker: '見本さん',
+        path: `/requests/${'6'.repeat(32)}`,
+        shape: storedShape('test-key', at('test-key.shape'), [at('test-key.inside'), at('test-chip.inside')]),
+        size: [34, 25, 12],
+        facts: [['大きさ', '3.4 × 2.4 × 1.2 cm']],
+        sure: 'ためしの、確かめたこと。',
+        notYet: 'ためしの、まだのこと。',
+        talk: ['中を見せて'],
+        change: ['黒くして'],
+        commands: [],
+      },
       testBox: {
         words,
         name: 'ためしの箱',

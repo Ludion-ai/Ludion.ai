@@ -52,6 +52,7 @@ function isOpenApi(method: string, path: string): boolean {
   if (isUnder(path, '/api/account')) return true;
   // 運営だけの口（review.ts が確かめる）
   if (path === '/api/review/wants' || path === '/api/review/wants.csv' || path === '/api/review/examples.js') return read;
+  if (/^\/api\/review\/things\/[a-z0-9-]{1,60}\.(?:shape|inside)$/.test(path)) return read;
   if (/^\/api\/review\/wants\/[0-9a-f]{32}\/(?:status|reply)$/.test(path)) return method === 'POST';
   return path === '/api/review/products';
 }

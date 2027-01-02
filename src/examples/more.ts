@@ -3,14 +3,14 @@
 
 import type { Locale } from '../i18n';
 import type { Idea } from '../room/thing';
-import type { Kinds } from '../sample/kinds';
+import type { Extra } from '../sample/kinds';
 import type { Tools } from './tools';
 
 export interface More {
-  /** はじめの画面に浮かぶ例。だれにでも見せる例の、前に並ぶ */
+  /** はじめの画面に浮かぶ例。だれにでも見せる例の、代わりに出す */
   ideas: Readonly<Record<Locale, readonly Idea[]>>;
   /** 見本にする物 */
-  kinds: Kinds;
+  kinds: Extra;
 }
 
 /** 置き場のファイル。道具を受け取って、例を返す。置いてなければ null */

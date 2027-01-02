@@ -316,6 +316,22 @@ export const copy = {
       life: { label: '実物の大きさ', screen: 'だいたい、実物の大きさです。', card: 'カードと並べた大きさです。' },
       /** 実物の大きさで見ている時に、iPhone と iPad にだけ出る（カメラに映した部屋に置く） */
       atHome: '部屋に置いて見る',
+      /** 中の回路とプログラムが、本当に動いている物。触るまでは、触れることを言う */
+      alive: {
+        press: '押してみてください。',
+        turn: '回してみてください。',
+        both: '回して、押してみてください。',
+        /** 初めて動かした、すぐ後に言う */
+        proof: '中で、本物のプログラムが動いています。',
+        /** つまみを回している間、回した数を、大きく言う */
+        turned: (clicks: number) => (clicks === 0 ? '' : `${clicks > 0 ? '右へ' : '左へ'} ${Math.abs(clicks)}`),
+        /** 差した先の画面に、打たれた字（読み上げ） */
+        typed: (row: string) => `画面に、${row}`,
+        /** 読み上げと、キーボードの人のためのボタン */
+        pressPart: (count: number) => `${count} つ目のボタンを押す`,
+        turnRight: (count: number) => `${count} つ目のつまみを、右へ回す`,
+        turnLeft: (count: number) => `${count} つ目のつまみを、左へ回す`,
+      },
       missing: { title: '見つかりません。', body: 'なくなったか、あなたの物ではありません。', back: 'わたしの物へ', find: '見つけるへ' },
     },
     mine: {

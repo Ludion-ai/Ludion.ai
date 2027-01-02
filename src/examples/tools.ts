@@ -23,6 +23,7 @@ import {
   Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { storedShape } from '../room/shapes';
 import { Actor } from '../room/stage/actor';
 import { readShape } from '../room/stage/file';
 import { markTexture } from '../room/stage/mark';
@@ -53,6 +54,7 @@ export const TOOLS = {
     Vector3,
   },
   'three/examples/jsm/geometries/RoundedBoxGeometry.js': { RoundedBoxGeometry },
+  shapes: { storedShape },
   'stage/actor': { Actor },
   'stage/file': { readShape },
   'stage/mark': { markTexture },

@@ -24,4 +24,11 @@ export const madeShape = (slug: MadeSlug): Shape => ({
   load: async () => (await import('./stage/model')).Model.load(URLS[slug]),
 });
 
+/** 置き場のファイルにある形。inside は、中の回路とプログラムと、チップの土台の場所。あれば、電気が通って、手で動かせる */
+export const storedShape = (key: string, url: string, inside: readonly [url: string, chip: string]): Shape => ({
+  key,
+  load: async () => (await import('./stage/model')).Model.load(url),
+  inside: async () => (await import('./power/power')).readInside(...inside),
+});
+
 export const madeParts = async (slug: MadeSlug): Promise<readonly Part[]> => (await PARTS[slug]()).default as Part[];

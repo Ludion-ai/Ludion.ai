@@ -289,6 +289,17 @@ export const copyEn: Copy = {
       lid: 'Open the lid',
       life: { label: 'Actual size', screen: 'About its actual size.', card: 'Next to a bank card.' },
       atHome: 'See it in your room',
+      alive: {
+        press: 'Press it.',
+        turn: 'Turn it.',
+        both: 'Turn it, then press it.',
+        proof: 'Inside, the real program is running.',
+        turned: (clicks: number) => (clicks === 0 ? '' : `${Math.abs(clicks)} ${clicks > 0 ? 'right' : 'left'}`),
+        typed: (row: string) => `On the screen: ${row}`,
+        pressPart: (count: number) => `Press button ${count}`,
+        turnRight: (count: number) => `Turn knob ${count} to the right`,
+        turnLeft: (count: number) => `Turn knob ${count} to the left`,
+      },
       missing: { title: 'Not found.', body: 'It’s gone, or it isn’t yours.', back: 'Go to your things', find: 'Go to Discover' },
     },
     mine: {

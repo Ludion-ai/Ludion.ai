@@ -1,7 +1,7 @@
 // 舞台。白い台の上に、物が1つ。光、影、カメラ、ばね。単位は mm。y が上、z が手前。
 // 描くのは、動いている間だけ。止まっていれば描かない（電池を使わない）。
 
-import { DirectionalLight, type Intersection, Matrix4, NeutralToneMapping, type Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, WebGLRenderer } from 'three';
+import { DirectionalLight, type Intersection, Matrix4, NeutralToneMapping, type Object3D, PerspectiveCamera, Plane, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
 import type { Actor } from './actor';
 import { ContactShadow } from './contact';
 import { studioLight } from './light';
@@ -192,10 +192,28 @@ export class Stage {
     return this.lens.span.x / this.lens.s.x;
   }
 
-  /** 画面の点（px）にある、いちばん手前の物 */
-  hit(x: number, y: number, objects: Object3D[]): Intersection | undefined {
+  /** 画面の点（px）から、奥へのびる線 */
+  private cast(x: number, y: number): void {
     this.aim();
     this.ray.setFromCamera(new Vector2((x / this.width) * 2 - 1, 1 - (y / this.height) * 2), this.cam);
+  }
+
+  /** 画面の点（px）の下の、高さ height（mm）の面の上の所 */
+  over(x: number, y: number, height: number): Vector3 | null {
+    this.cast(x, y);
+    return this.ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -height), new Vector3());
+  }
+
+  /** 世界の点が、画面のどこ（px）に写るか */
+  seen(point: Vector3): { x: number; y: number } {
+    this.aim();
+    const { x, y } = point.clone().project(this.cam);
+    return { x: ((x + 1) / 2) * this.width, y: ((1 - y) / 2) * this.height };
+  }
+
+  /** 画面の点（px）にある、いちばん手前の物 */
+  hit(x: number, y: number, objects: Object3D[]): Intersection | undefined {
+    this.cast(x, y);
     return this.ray.intersectObjects(objects, true).find(({ object }) => {
       for (let node: Object3D | null = object; node; node = node.parent) if (!node.visible) return false;
       return true;

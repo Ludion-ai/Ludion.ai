@@ -1,5 +1,6 @@
 // 部屋の中の「物」。頼んだ物、作られた物、商品を、みな同じ形で持つ。ここに、物の種類は書かない。
 
+import type { Inside } from './power/live';
 import type { Actor } from './stage/actor';
 import type { Size } from './stage/box';
 
@@ -37,6 +38,8 @@ export type Phase =
 export interface Shape {
   key: string;
   load: () => Promise<Actor>;
+  /** 中の回路とプログラム。あれば、電気が通って、手で動かせる（power/） */
+  inside?: () => Promise<Inside>;
 }
 
 /** はじめの画面に浮かぶ例。言葉と、形 */

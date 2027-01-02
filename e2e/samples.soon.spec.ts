@@ -12,6 +12,8 @@ import { mark } from './wants';
 const text = copy.room;
 /** テストの「まだ公開していない例」（scripts/test-examples.js） */
 const box = { words: 'とにかく小さい、ためしの箱', name: 'ためしの箱', line: '6 × 4 × 3 cm。動きません。', price: 14_800, width: '横の幅', lack: '10 mm 足りません。', why: '中の物が、入りきりません。', maker: '見本さん', sure: 'ためしの、確かめたこと。', notYet: 'ためしの、まだのこと。', path: `/requests/${'7'.repeat(32)}` };
+/** 見つけるの、いちばん前の物（同じテストの例。手で動かせる方） */
+const button = { name: 'ためしのボタン' };
 const EXAMPLES = '**/api/review/examples.js';
 /** だれにでも見せる見本（src/sample/kinds.ts）。形のファイルも読む module なので、ここでは import できない */
 const keypad = { name: '4 つのキー' };
@@ -120,7 +122,7 @@ test('はじめから終わりまで：言う、足りない所を決める、�
   await expect(page).toHaveURL('/made');
   await expect(found(page)).toHaveText(name);
   await page.getByRole('button', { name: text.find.next }).click();
-  await expect(found(page)).toHaveText(keypad.name);
+  await expect(found(page)).toHaveText(button.name);
   await page.getByRole('button', { name: text.find.last }).click();
   await expect(found(page)).toHaveText(name);
   await page.getByRole('button', { name: text.find.see, exact: true }).click();
@@ -133,7 +135,7 @@ test('はじめから終わりまで：言う、足りない所を決める、�
   await expect(facts).toContainText('売れた数');
   await facts.getByRole('button', { name: '見つけるから下げる' }).click();
   await expect(page).toHaveURL('/made');
-  await expect(found(page)).toHaveText(keypad.name);
+  await expect(found(page)).toHaveText(button.name);
   await expect(facts).toBeHidden();
   await bar(page).fill(name);
   await expect(found(page)).toHaveText(text.find.none);
@@ -225,7 +227,7 @@ test('まだ公開していない例：はじめの画面の、いちばん前�
     await page.goto(own);
     await expect(page.getByText(text.place.missing.title)).toBeVisible();
     await page.goto('/made');
-    await expect(found(page)).toHaveText(lamp.name);
+    await expect(found(page)).toHaveText(keypad.name);
     await page.unroute(EXAMPLES);
   }
 
@@ -274,7 +276,7 @@ test('見本は、運営の紙で切れる。切ると、本物だけになる�
   await person(page).click();
   await you(page).getByRole('switch', { name: text.you.samples }).click();
   await page.keyboard.press('Escape');
-  await expect(found(page)).toHaveText(keypad.name);
+  await expect(found(page)).toHaveText(button.name);
   await expect(sampleMark(page)).toHaveText(text.sample);
 
   await page.goto('/en/requests');

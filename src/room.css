@@ -2155,6 +2155,8 @@ button.room-only-read:focus-visible {
     --x: 38.5vw;
     --y: 49dvh;
     --side: min(56vw, 86dvh);
+    /* 四角のうち、上のふちと、話しかける欄にかかる分（room/theatre.ts が読む） */
+    padding: max(0px, 14px - var(--y) + var(--side) / 2) 0 max(0px, var(--y) + var(--side) / 2 - (100dvh - var(--say-h) - 52px));
   }
 
   .room-top {

@@ -21,6 +21,21 @@ export interface View {
   openTop: number;
 }
 
+/** 手で動かせる所 */
+export interface Grip {
+  /** 動かす部品の記号 */
+  part: string;
+  /** 上の面の真ん中（世界の座標）と、その半径（mm） */
+  at: Vector3;
+  radius: number;
+}
+
+/** 線を差す口。入れ物の外側の、差す所と、線の出る向き（世界の座標） */
+export interface Socket {
+  at: Vector3;
+  out: Vector3;
+}
+
 /** まっさらな姿の、色の濃さ、動く速さ、大きさのつまみ */
 export interface Start {
   tone?: number;
@@ -82,6 +97,8 @@ export abstract class Actor {
   pace = 1;
   /** 夜の深さ（0 昼、1 夜）。舞台が決める */
   night = 0;
+  /** 中に本物の回路とプログラムがあるか。光るかどうかは、その電気だけが決める（glow では光らない） */
+  wired = false;
   protected time = 0;
   private readonly glares: Glare[] = [];
   private cut = NONE;
@@ -130,6 +147,24 @@ export abstract class Actor {
   touch(_object: Object3D, _point: Vector3): boolean | string {
     return false;
   }
+  /** 手で動かせる所の全部 */
+  grips(): readonly Grip[] {
+    return [];
+  }
+  /** そこにある、手で動かせる部品の記号 */
+  grip(_object: Object3D): string | null {
+    return null;
+  }
+  /** 手で動かせる所を、押しこむ、離す */
+  dip(_part: string, _on: boolean): void {}
+  /** 手で動かせる所を、回す。at は、はじめから右へ何刻み回したか、turns は、1周の刻みの数 */
+  twist(_part: string, _at: number, _turns: number): void {}
+  /** その部品に線を差す口。なければ null */
+  socket(_part: string): Socket | null {
+    return null;
+  }
+  /** 光る部品の明るさ（0〜1）。中に電気が通っている物（wired）だけ */
+  lit(_part: string, _level: number): void {}
   /** 絵に撮る。動きの途中の顔（まばたきなど）が写る物は、ここで整えてから撮り、後で戻す */
   photo(shoot: () => void): void {
     shoot();

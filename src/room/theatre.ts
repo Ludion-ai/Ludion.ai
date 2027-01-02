@@ -1,18 +1,23 @@
 // 立体の側。台の上に、今の画面と、今の段の姿を出す。指で回す、寄る、押す、ふたを上げる、めくる、もここ。
 // 物の種類は知らない。役者（stage/actor.ts）に、動きの名前を伝えるだけ。
+// 中の回路とプログラムがある物は、部屋に置いている間、電気を通す（power/）。光るかどうかは、その電気だけが決める。
 
+import { Hands } from './hands';
+import { Power } from './power/power';
+import { Terminal } from './power/terminal';
 import type { How, Rect, Room, Theatre as Side, ViewName } from './room';
 import type { Actor } from './stage/actor';
 import { Blob } from './stage/blob';
 import { Box } from './stage/box';
 import { Card, CARD } from './stage/card';
+import { Monitor } from './stage/monitor';
 import { type Free, Nook, SQUARE } from './stage/nook';
 import { clamp, Spring } from './stage/spring';
 import { Stage } from './stage/stage';
 import { isDark, onLamp } from './lamp';
 import { pixelsPerMm } from './life';
 import type { Space } from './search';
-import { isOrdered, type Reply, type Shape, type Thing } from './thing';
+import { isOrdered, type Phase, type Reply, type Shape, type Thing } from './thing';
 
 /** PC の形になる境（room.css と同じ） */
 const WIDE = '(min-width:900px),(min-aspect-ratio:5/4)';
@@ -28,6 +33,12 @@ const LID_OPENS = 22;
 const CARD_GAP = 16;
 /** 部屋の明かりを消した時の、夜の深さ。物の上の、小さい明かりは残る（全部を消すと 1） */
 const DUSK = 0.55;
+/** 電気を通す段：形が決まっていて、そのまま見える */
+const POWERED: readonly Phase[] = ['ok', 'test', 'here', 'shown'];
+/** 電気を通すまでの秒（本物になりきるまで、台に立つまで、箱が消えるまで、ほかの物が離れるまで） */
+const PLUGGED = { ok: 1.2, test: 0.3, here: 1.8, soft: 0.7 } as const;
+/** この明るさから、光っていると見る。点滅している間は、消えている時も、光っていると見る（秒） */
+const SHINES = { from: 0.15, stays: 0.7 } as const;
 /** マウスが画面のふちにある時に、見る人の頭が動く分（度） */
 const LEAN = { side: 7, up: 3.5 } as const;
 
@@ -80,6 +91,7 @@ export class Theatre implements Side {
   private readonly box = new Box();
   private readonly card = new Card();
   private readonly nook = new Nook();
+  private readonly monitor = new Monitor();
   private readonly cast = new Map<string, Actor | null>();
   private readonly loading = new Map<string, Promise<Actor | null>>();
   private readonly boxes = new Map<string, Box>();
@@ -130,6 +142,18 @@ export class Theatre implements Side {
   private pinch: { gap: number; near: number } | null = null;
   private glanceOff = 0;
 
+  /** 今、電気を通している物（通すたびに、新しい札）と、その電気、それを動かす手 */
+  private plugged: { thing: Thing } | null = null;
+  private power: Power | null = null;
+  private hands: Hands | null = null;
+  /** 差した先の、文字の画面。字を送る物だと気づくまでは、ない */
+  private terminal: Terminal | null = null;
+  /** その画面が、物の後ろに来ている分（0〜1） */
+  private readonly desk = new Spring(0, 42, 12);
+  /** 物が、あと何秒、光っていると見るか */
+  private shining = 0;
+  private hovered = 0;
+
   /** 買う紙と出す紙の絵に、今、出す物 */
   private readonly sitters = new WeakMap<HTMLCanvasElement, Thing>();
 
@@ -158,6 +182,7 @@ export class Theatre implements Side {
     });
     void this.stage.warm(this.blob).catch(() => undefined);
     void this.stage.warm(this.box).catch(() => undefined);
+    void this.stage.warm(this.monitor).catch(() => undefined);
     room.stand(this);
   }
 
@@ -170,6 +195,7 @@ export class Theatre implements Side {
     canvas.removeEventListener('wheel', this.wheel);
     window.removeEventListener('pointermove', this.peek);
     document.documentElement.removeEventListener('pointerleave', this.unpeek);
+    this.unplug();
     if (this.room.theatre === this) this.room.stand(null);
     this.leaveLamp();
     this.stage.dispose();
@@ -184,6 +210,7 @@ export class Theatre implements Side {
       found = shape
         .load()
         .then(async (actor) => {
+          actor.wired = shape.inside !== undefined;
           await this.stage.warm(actor).catch(() => undefined);
           return actor;
         })
@@ -253,7 +280,7 @@ export class Theatre implements Side {
     if (this.view === 'room') {
       const lead = this.lead();
       if (!lead) return;
-      const { el: low, span, at } = lead.framing();
+      const { el: low, span, at } = this.desk.to ? this.monitor.both(lead.framing().el, this.free) : lead.framing();
       // 寝ているカードは、少し上から見る
       const el = this.beside.to ? Math.max(low, 27) : low;
       this.stage.frame({ ...this.spot, el: clamp(el + this.tilt.x, 4, 84), span: (this.beside.to ? this.sideBySide(el) : this.scale ? this.lifeSpan(el) : span) / this.near.x, at }, jump);
@@ -328,6 +355,7 @@ export class Theatre implements Side {
   }
 
   private clear(): void {
+    this.unplug();
     this.timers = [];
     this.grab = null;
     this.pinch = null;
@@ -343,6 +371,8 @@ export class Theatre implements Side {
     this.scale = 0;
     this.beside.set(0, true);
     this.stage.remove(this.card);
+    this.desk.set(0, true);
+    this.stage.remove(this.monitor);
     this.nook.hold(null, true);
     this.night(false);
     for (const actor of this.stage.actors) {
@@ -420,6 +450,9 @@ export class Theatre implements Side {
     }
     if (row && actor) this.leaveRow(actor);
     const wait = this.stand(thing, actor ?? this.blob, how);
+    if (!actor || !POWERED.includes(thing.phase)) this.unplug();
+    else if (how === 'jump') this.plug(thing, actor);
+    else this.after(how === 'flow' ? (PLUGGED[thing.phase as keyof typeof PLUGGED] ?? 0) : PLUGGED.soft, () => this.plug(thing, actor));
     if (from && how === 'jump') this.flyFrom(from);
     else this.look(how === 'jump');
     return wait;
@@ -609,6 +642,90 @@ export class Theatre implements Side {
     }
   }
 
+  // ---- 電気
+
+  /** 電気を通す。起きたら、部屋に知らせる */
+  private plug(thing: Thing, actor: Actor): void {
+    const read = thing.shape?.inside;
+    if (!read || this.plugged?.thing === thing) return;
+    this.unplug();
+    const mine = (this.plugged = { thing });
+    read()
+      .then((inside) => {
+        // 読んでいる間に、ほかの物へ移ったか、1度切って、差し直した
+        if (this.plugged !== mine) return;
+        const power = new Power(inside, {
+          ready: () => {
+            // 組み立てた物は、だれかが触る前に、動かせる所を、全部試す
+            if (thing.phase === 'test') this.hands?.trial();
+            else this.room.alive(actor.open.to > 0.5 ? [] : inside.hands);
+          },
+          glow: (part, level) => {
+            actor.lit(part, level);
+            this.stage.dirty = true;
+          },
+          joined: () => {
+            this.terminal = new Terminal();
+            this.monitor.attach(this.terminal, thing.size);
+          },
+          stroke: (stroke) => {
+            this.terminal?.hear(stroke);
+            this.room.arrived(this.terminal?.rows.at(-1) ?? '');
+          },
+        });
+        this.power = power;
+        this.hands = new Hands(this.stage, actor, power, { pushed: () => this.room.used(), turned: (clicks) => this.room.turned(clicks) });
+      })
+      .catch((error: unknown) => console.error('中身を動かせない', error));
+  }
+
+  private unplug(): void {
+    this.plugged = null;
+    if (!this.power) return;
+    this.power.end();
+    this.power = null;
+    this.hands = null;
+    this.terminal = null;
+    this.shining = 0;
+    this.canvas.style.cursor = '';
+    this.room.alive([]);
+    this.room.shone(false);
+  }
+
+  press(part: string): void {
+    this.hands?.tap(part);
+  }
+
+  turn(part: string, clicks: number): void {
+    this.hands?.step(part, clicks);
+  }
+
+  /** 光っている間は、部屋の明かりを落とす */
+  private watch(dt: number): void {
+    if (!this.power) return;
+    this.shining = this.power.brightest > SHINES.from ? SHINES.stays : Math.max(0, this.shining - dt);
+    this.room.shone(this.shining > 0);
+  }
+
+  /** 字が届く物の後ろに、差した先の画面が来る。ふたを開けている間と、大きさを比べている間は、どく */
+  private raise(actor: Actor): void {
+    const { desk, monitor, stage } = this;
+    desk.set(this.terminal && !this.scale && !this.beside.to && actor.open.to <= 0.5 ? 1 : 0);
+    if (desk.to === 0 && desk.x < 0.01) {
+      stage.remove(monitor);
+      return;
+    }
+    stage.add(monitor);
+    monitor.place(desk.x, this.power?.port ? actor.socket(this.power.port) : null);
+  }
+
+  /** マウスが、動かせる所の上にあるか */
+  private hover(event: PointerEvent): void {
+    if (!this.hands || event.pointerType !== 'mouse' || event.buttons !== 0 || event.timeStamp - this.hovered < 60) return;
+    this.hovered = event.timeStamp;
+    this.canvas.style.cursor = this.hands.under(event.clientX, event.clientY, 'mouse') ? 'pointer' : '';
+  }
+
   react(thing: Thing, reply: Reply): void {
     const actor = this.actorOf(thing);
     if (!actor) return;
@@ -617,15 +734,21 @@ export class Theatre implements Side {
     if (reply.glow !== undefined) actor.glow(reply.glow);
     if (reply.open) this.turnInsideOut(actor);
     if (!reply.play) return;
-    if (actor.open.to > 0.5) actor.hinge().set(0);
+    if (actor.open.to > 0.5) this.lid(actor, false);
     const { play } = reply;
     this.after(reply.pace === undefined ? 0 : 0.3, () => actor.play(play));
+  }
+
+  /** ふたを上げる、下ろす。上げている間は、手で動かせない */
+  private lid(actor: Actor, open: boolean): void {
+    actor.hinge().set(open ? 1 : 0);
+    if (this.power) this.room.alive(open ? [] : this.power.hands, true);
   }
 
   /** ひらく、とじる */
   private turnInsideOut(actor: Actor): void {
     const open = actor.open.to <= 0.5;
-    actor.hinge().set(open ? 1 : 0);
+    this.lid(actor, open);
     if (open) actor.play('rest');
     else if (this.thing?.phase === 'here') actor.play('live');
   }
@@ -896,7 +1019,7 @@ export class Theatre implements Side {
 
   /** マウスのある方へ、物が少し振り向く。見る人が、首を動かしてのぞき込んだのと同じ。ふちと、光の映り込みが動く */
   private readonly peek = (event: PointerEvent): void => {
-    if (event.pointerType !== 'mouse' || this.calm.matches || this.grab || this.scale || this.beside.to) return;
+    if (event.pointerType !== 'mouse' || this.calm.matches || this.grab || this.hands?.busy || this.scale || this.beside.to) return;
     this.stage.side.set((1 - (event.clientX / window.innerWidth) * 2) * LEAN.side);
     this.stage.up.set(((event.clientY / window.innerHeight) * 2 - 1) * LEAN.up);
   };
@@ -913,6 +1036,13 @@ export class Theatre implements Side {
   private readonly down = (event: PointerEvent): void => {
     if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
     this.canvas.setPointerCapture(event.pointerId);
+    if (this.hands?.begin(event)) return;
+    for (const [id, at] of this.hands?.giveUp() ?? []) this.fingers.set(id, at);
+    this.seize(event);
+  };
+
+  /** 物をつかんだ（回す、めくる、ふたを上げる）。2本目の指なら、寄る */
+  private seize(event: PointerEvent): void {
     this.fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (this.fingers.size === 2) {
       if (this.scale) this.room.measure(false);
@@ -932,7 +1062,7 @@ export class Theatre implements Side {
       lift: this.box.lift.x,
       moved: false,
     };
-  };
+  }
 
   private gapOfFingers(): number {
     const [a, b] = [...this.fingers.values()];
@@ -940,6 +1070,13 @@ export class Theatre implements Side {
   }
 
   private readonly move = (event: PointerEvent): void => {
+    const held = this.hands?.move(event);
+    if (held === 'held') return;
+    if (held === 'free') {
+      this.seize(event);
+      return;
+    }
+    this.hover(event);
     const { grab, stage } = this;
     if (this.view === 'room' && this.thing) this.glance(event);
     if (this.fingers.has(event.pointerId)) this.fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -986,6 +1123,7 @@ export class Theatre implements Side {
   }
 
   private readonly up = (event: PointerEvent): void => {
+    if (this.hands?.end(event)) return;
     this.fingers.delete(event.pointerId);
     if (this.pinch) {
       if (this.fingers.size < 2) this.pinch = null;
@@ -1046,7 +1184,7 @@ export class Theatre implements Side {
       this.rowX.set(clamp(this.rowX.to + by / 420, 0, Math.max(0, this.line.length - 1)));
       window.clearTimeout(this.glanceOff);
       this.glanceOff = window.setTimeout(() => this.pick(Math.round(this.rowX.to)), 140);
-    } else if (this.view === 'room') this.near.set(clamp(this.near.to * Math.exp(-event.deltaY * 0.0022), 1, 3));
+    } else if (this.view === 'room' && !this.hands?.wheel(event)) this.near.set(clamp(this.near.to * Math.exp(-event.deltaY * 0.0022), 1, 3));
     this.stage.dirty = true;
   };
 
@@ -1074,7 +1212,9 @@ export class Theatre implements Side {
     const due = this.timers.filter(({ left }) => left <= 0);
     this.timers = this.timers.filter(({ left }) => left > 0);
     for (const { run } of due) run();
-    for (const spring of [this.tilt, this.near, this.slide, this.beside]) {
+    this.hands?.tick(dt);
+    this.watch(dt);
+    for (const spring of [this.tilt, this.near, this.slide, this.beside, this.desk]) {
       if (spring.busy) live = true;
       spring.step(dt);
     }
@@ -1090,6 +1230,7 @@ export class Theatre implements Side {
         box.group.position.x = this.slide.x;
         if (actor && stage.actors.has(actor)) actor.group.position.set(this.slide.x, box.floor, 0);
       } else if (actor && !this.leaving) actor.group.position.set(this.makeRoom(), 0, 0);
+      if (actor) this.raise(actor);
     }
     this.look();
     return live;

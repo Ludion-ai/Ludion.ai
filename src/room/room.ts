@@ -4,6 +4,7 @@
 import type { Act, Idea, Lines, Phase, Reply, Say, Shape, Thing } from './thing';
 import { feel } from './feel';
 import { Library } from './library';
+import type { Hand } from './power/live';
 import { RulerControl } from './ruler';
 import { fits, isHalf, plain, read, type Search, type Space } from './search';
 
@@ -49,6 +50,16 @@ export interface Screen {
   life: boolean;
   /** 部屋を暗くしているか */
   night: boolean;
+  /** 電気が通っていて、手で動かせる所。通っていなければ、空 */
+  hands: readonly Hand[];
+  /** この部屋で、もう手で動かしたか */
+  used: boolean;
+  /** 初めて動かした、すぐ後か（中で何が動いているかを言う） */
+  proof: boolean;
+  /** 差した先の画面の、今の行（読み上げの人のため。目に見える方は、立体の画面） */
+  typed: string;
+  /** 今、続けて回した刻みの数（右が正）。回していなければ 0 */
+  turned: number;
   /** 立体を出しているか（まだ読んでいない時と、出せない端末では false） */
   staged: boolean;
 }
@@ -64,7 +75,7 @@ function suits(thing: Thing, query: string, { words, space, yen }: Search): bool
 }
 
 const QUIET: Lines = { big: '', sub: '' };
-export const START: Screen = { view: 'home', thing: null, phase: null, lines: QUIET, live: false, said: false, act: null, say: null, hint: 0, idea: '', fly: null, sheet: null, news: null, found: null, none: false, named: false, shown: [], wall: false, missing: false, life: false, night: false, staged: false };
+export const START: Screen = { view: 'home', thing: null, phase: null, lines: QUIET, live: false, said: false, act: null, say: null, hint: 0, idea: '', fly: null, sheet: null, news: null, found: null, none: false, named: false, shown: [], wall: false, missing: false, life: false, night: false, hands: [], used: false, proof: false, typed: '', turned: 0, staged: false };
 
 /** 立体の側（theatre.ts）。まだ読んでいない時と、出せない端末では、ない */
 export interface Theatre {
@@ -96,6 +107,9 @@ export interface Theatre {
   /** 実物の大きさで見せる（PC では、カードを横に置く） */
   life: (on: boolean) => void;
   night: (on: boolean) => void;
+  /** 手で動かせる所を、1度押す。つまみを、刻みの数だけ回す（右が正） */
+  press: (part: string) => void;
+  turn: (part: string, clicks: number) => void;
 }
 
 /** 見本と本物で、違う所だけ */
@@ -122,6 +136,10 @@ interface Timer {
 const IDEA_STAYS = 4.8;
 const IDEA_GONE = 0.45;
 const HINT_STAYS = 4;
+/** 中で何が動いているかを言っておく秒 */
+const PROOF_STAYS = 4.5;
+/** 回すのをやめてから、回した数を見せておく秒 */
+const TURNED_STAYS = 1.3;
 /** 探す欄で、単位のまだない数の、続きを待つ秒 */
 const HALF_WAITS = 0.7;
 const NEWS_STAYS = 6.5;
@@ -163,6 +181,8 @@ export class Room {
   private seeking = '';
   /** 知らせを、あと何秒出しておくか */
   private bell = 0;
+  /** この部屋で、明かりをどうするかを言ったか。言うまでは、物の光に合わせる */
+  private told = false;
   /** はじめの画面の例と、今、見せている物 */
   private ideas: readonly Idea[] = [];
   private idea = 0;
@@ -235,6 +255,7 @@ export class Room {
     this.timers = [];
     this.ruler.stop();
     this.text = '';
+    this.told = false;
     this.set({ ...START, staged: this.theatre !== null, view, wall: view === 'find' && this.wall, news: current.news, fly: entry?.how === 'say' ? entry.from : null });
     if (view === 'room') {
       this.seeking = path;
@@ -315,6 +336,46 @@ export class Room {
     this.reword();
   }
 
+  // ---- 電気の通った物：手で動かすと、中のプログラムが答える
+
+  /** 手で動かせるようになった。電気を切ったら、空。again は、ふたを開けて閉めただけの時 */
+  alive(hands: readonly Hand[], again = false): void {
+    if (again) this.set({ hands });
+    else if (hands.length > 0 || this.current.hands.length > 0) this.set({ hands, used: false, proof: false, typed: '', turned: 0 });
+  }
+
+  /** 手で動かした */
+  used(): void {
+    if (this.current.used) return;
+    this.set({ used: true, proof: true });
+    this.after(PROOF_STAYS, () => this.set({ proof: false }), 'proof');
+  }
+
+  /** つまみを回した。続けて回した分は、足して見せる */
+  turned(clicks: number): void {
+    this.used();
+    this.set({ turned: this.current.turned + clicks });
+    this.after(TURNED_STAYS, () => this.set({ turned: 0 }), 'turned');
+  }
+
+  /** 物の光が点いた、みな消えた。光が見えるように、部屋の明かりを落とす */
+  shone(on: boolean): void {
+    if (!this.told) this.dusk(on);
+  }
+
+  /** 差した先の画面に、字が打たれた */
+  arrived(typed: string): void {
+    if (typed !== this.current.typed) this.set({ typed });
+  }
+
+  press(part: string): void {
+    this.theatre?.press(part);
+  }
+
+  turn(part: string, clicks: number): void {
+    this.theatre?.turn(part, clicks);
+  }
+
   /** 欄の例を、今の姿に合う言葉に替える（暗くした後は「朝にして」、黒くした後は「白くして」。いつでも戻せるように） */
   private reword(): void {
     const { thing } = this.current;
@@ -331,6 +392,7 @@ export class Room {
     const { host, phase } = thing;
     this.timers = [];
     this.wait = 0;
+    this.set({ proof: false, typed: '', turned: 0 });
     this.ruler.stop();
     this.measure(false);
     const wait = this.theatre?.pose(thing, how, from) ?? 0;
@@ -488,8 +550,10 @@ export class Room {
     this.theatre?.react(thing, reply);
     this.library.changed();
     if (reply.life) this.measure(!this.current.life);
-    if (reply.night !== undefined) this.dusk(reply.night);
-    else if (reply.tone !== undefined) this.reword();
+    if (reply.night !== undefined) {
+      this.told = true;
+      this.dusk(reply.night);
+    } else if (reply.tone !== undefined) this.reword();
     else this.nextHint();
     if (reply.offer) this.sheet('post');
     else if (reply.phase) this.step(thing, reply.phase);

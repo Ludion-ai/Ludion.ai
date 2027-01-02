@@ -8,7 +8,7 @@ import { plastic } from './materials';
 export const CARD = { width: 85.6, depth: 54, thick: 0.76, corner: 3.18 } as const;
 
 /** 角の丸い四角 */
-function rounded(width: number, height: number, radius: number): Shape {
+export function rounded(width: number, height: number, radius: number): Shape {
   const x = width / 2;
   const y = height / 2;
   const shape = new Shape();

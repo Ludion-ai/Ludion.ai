@@ -33,8 +33,8 @@ const PLACE = new RegExp(String.raw`(?:${either(...SIDES)}[\sハガノ:]*)?(${NU
 const YEN = new RegExp(String.raw`¥\s*(\d[\d,]*)|(?:(${NUMBER})万)?(?:(${NUMBER})千)?(\d[\d,]*)?\s*(?:円|yen)`, 'g');
 /** 広さと額の、前と後ろに付く字。ここを抜いた残りが、物の名前 */
 const CUT = '\u0000';
-const BEFORE = new RegExp(`${either('長サ', 'ナガサ', '大キサ', 'オオキサ', '直径', String.raw`\b(?:fits?|in|into|inside|under|within|below|less than|smaller than|up to|an?)\b`, String.raw`\s`)}*${CUT}`, 'g');
-const AFTER = new RegExp(`${CUT}${either(String.raw`[\s、。ノニデガヲ]`, '場所', 'バショ', '所', 'トコロ', '隙間', 'スキマ', '[クグ]ライ', '以下', '以内', '未満', 'マデ', 'ヨリ', '小サ[イナ]', 'チイサ[イナ]', '安[イク]', 'ヤス[イク]', '入ル', 'ハイル', '収マル', 'オサマル', '置ケル', 'オケル', '買エル', 'カエル', '物', 'モノ', 'wide|tall|high|deep|long', 'or (?:less|smaller)')}*`, 'g');
+const BEFORE = new RegExp(`${either('長サ', 'ナガサ', '大キサ', 'オオキサ', '寸法', '直径', '予算', '価格', String.raw`\b(?:products?|that|fits?|in|into|inside|under|within|below|less than|smaller than|up to|an?)\b`, String.raw`\s`)}*${CUT}`, 'g');
+const AFTER = new RegExp(`${CUT}${either(String.raw`[\s、。ノニデガヲ]`, '場所', 'バショ', '所', 'トコロ', '隙間', 'スキマ', '[クグ]ライ', '以下', '以内', '未満', 'マデ', 'ヨリ', '小サ[イナ]', 'チイサ[イナ]', '安[イク]', 'ヤス[イク]', '入ル', 'ハイル', '収マル', 'オサマル', '置ケル', 'オケル', '買エル', 'カエル', '購入デキル', '物', 'モノ', '製品', '商品', 'wide|tall|high|deep|long', 'or (?:less|smaller)')}*`, 'g');
 
 /** 「20×15cm」を、mm の並びに。単位のない数は、後ろの数と同じ単位。単位が1つもなければ、長さではない */
 function lengthsOf(text: string): number[] | null {

@@ -378,7 +378,7 @@ test.describe('頼んだ物の部屋', () => {
       if (status === 'received' || status === 'read') await expect(sub(page)).toHaveText(text.wants.notStarted);
       else await expect(sub(page)).toHaveText(/\d{1,2}月\d{1,2}日/);
       // 届く日や、先の段は言わない
-      await expect(page.locator('main')).not.toContainText('届きます');
+      await expect(page.locator('main')).not.toContainText(/届きます|到着/);
       await expect(act(page)).toHaveCount(0);
     }
     // 進んだ日が残っていない物には、日を作らない

@@ -16,8 +16,8 @@ const box = { words: 'とにかく小さい、ためしの箱', name: 'ためし
 const button = { name: 'ためしのボタン' };
 const EXAMPLES = '**/api/review/examples.js';
 /** だれにでも見せる見本（src/sample/kinds.ts）。形のファイルも読む module なので、ここでは import できない */
-const keypad = { name: '4 つのキー' };
-const lamp = { name: '小さな明かり' };
+const keypad = { name: '小型キーボード' };
+const lamp = { name: '小型照明' };
 const ROOM = /\/requests\/[0-9a-f]{32}$/;
 const yen = (price: number) => `${price.toLocaleString('ja-JP')} 円`;
 
@@ -58,13 +58,13 @@ test('はじめから終わりまで：言う、足りない所を決める、�
   await expect(big(page)).toHaveText(box.lack, answered);
   await expect(sub(page)).toHaveText(box.why);
   await page.getByRole('slider', { name: box.width }).press('End');
-  await expect(big(page)).toHaveText('作れます。', answered);
+  await expect(big(page)).toHaveText('製作可能です。', answered);
 
   // 物理が許さない所へは、言葉でも行けない
-  await say(page, 'もっと小さく');
+  await say(page, '小型化');
   await expect(big(page)).toHaveText(box.lack, answered);
   await page.getByRole('slider', { name: box.width }).press('End');
-  await expect(big(page)).toHaveText('作れます。', answered);
+  await expect(big(page)).toHaveText('製作可能です。', answered);
 
   // くわしく：確かめた事と、まだの事を、分けて言う
   await page.getByRole('button', { name: text.more }).click();
@@ -74,49 +74,54 @@ test('はじめから終わりまで：言う、足りない所を決める、�
   await page.keyboard.press('Escape');
 
   // 変えたいことを言う。値段は同じ。送るボタンを2度続けて押しても、例の言葉まで続けて言わない
-  await bar(page).fill('黒くして');
+  await bar(page).fill('黒に変更');
   await page.getByRole('button', { name: text.place.send }).dblclick();
-  await expect(sub(page)).toHaveText('黒にしました。値段は同じです。');
+  await expect(sub(page)).toHaveText('黒に変更しました。価格は変わりません。');
   await page.waitForTimeout(600);
-  await expect(big(page)).toHaveText('作れます。');
+  await expect(big(page)).toHaveText('製作可能です。');
   // した後は、欄の例が、反対の言葉になる。いつでも戻せる
-  await expect(page.locator('.room-hint')).toHaveText('白くして', answered);
-  await say(page, '白くして');
-  await expect(sub(page)).toHaveText('白にしました。値段は同じです。');
-  await expect(page.locator('.room-hint')).toHaveText('黒くして', answered);
+  await expect(page.locator('.room-hint')).toHaveText('白に変更', answered);
+  await say(page, '白に変更');
+  await expect(sub(page)).toHaveText('白に変更しました。価格は変わりません。');
+  await expect(page.locator('.room-hint')).toHaveText('黒に変更', answered);
 
-  await act(page).getByRole('button', { name: `${yen(box.price)}で作る` }).click();
-  const pay = page.getByRole('dialog', { name: '買う' });
+  await act(page).getByRole('button', { name: `${yen(box.price)}で製作` }).click();
+  const pay = page.getByRole('dialog', { name: '購入する' });
   await expect(pay).toContainText(yen(box.price));
-  await expect(pay).toContainText('見本です。お金は動きません。');
-  await pay.getByRole('button', { name: '買う' }).click();
-  await expect(big(page)).toHaveText('部品を集めています。', answered);
+  await expect(pay).toContainText('見本です。決済は行われません。');
+  await pay.getByRole('button', { name: '購入する' }).click();
+  await expect(big(page)).toHaveText('部品を調達しています。', answered);
   await expect(act(page)).toHaveCount(0);
 
   // 作っている間に読み直しても、続きから
   await page.reload();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(box.words);
-  await expect(big(page)).toHaveText('届きました。', arrived);
+  await expect(big(page)).toHaveText('到着しました。', arrived);
   // ふたは、指で引き上げる。立体を見られない人には、ボタンがある
   await page.getByRole('button', { name: text.place.lid }).press('Enter');
 
   // 手元に来た物に、話しかける。部屋が夜になり、言い直すと朝に戻る
   const night = page.locator('html[data-night]');
+  await say(page, '室内灯を消す');
+  await expect(night).toBeAttached();
+  await say(page, '室内灯を点ける');
+  await expect(night).not.toBeAttached();
+  // 話し言葉でも、通じる
   await say(page, '夜にして');
   await expect(night).toBeAttached();
   await say(page, '朝にして');
   await expect(night).not.toBeAttached();
   await say(page, '空を歩いて帰って');
-  await expect(sub(page)).toHaveText('この見本では、まだできません。');
+  await expect(sub(page)).toHaveText('この見本では対応していません。');
 
   // 見つけるに出す。名前は、その場で直せる
-  await say(page, '見つけるに出して');
-  const post = page.getByRole('dialog', { name: '見つけるに出す' });
-  await expect(post).toContainText('見本です。この端末の中にだけ並びます。');
-  await expect(post).toContainText('あなたの取り分は、まだ決めていません。');
+  await say(page, '出品する');
+  const post = page.getByRole('dialog', { name: '製品の出品' });
+  await expect(post).toContainText('見本です。この端末の製品一覧にのみ表示されます。');
+  await expect(post).toContainText('収益の配分は未定です。');
   const name = mark('うちの箱');
-  await post.getByLabel('名前').fill(name);
-  await post.getByRole('button', { name: '出す' }).click();
+  await post.getByLabel('名称').fill(name);
+  await post.getByRole('button', { name: '出品する' }).click();
 
   // 見つけるの真ん中に出て、いちばん前に並ぶ。自分の物なので、買うボタンは出ない
   await expect(page).toHaveURL('/made');
@@ -132,8 +137,8 @@ test('はじめから終わりまで：言う、足りない所を決める、�
 
   // 下げると、並びから消える
   await page.getByRole('button', { name: text.more }).click();
-  await expect(facts).toContainText('売れた数');
-  await facts.getByRole('button', { name: '見つけるから下げる' }).click();
+  await expect(facts).toContainText('販売数');
+  await facts.getByRole('button', { name: '出品を取り下げる' }).click();
   await expect(page).toHaveURL('/made');
   await expect(found(page)).toHaveText(button.name);
   await expect(facts).toBeHidden();
@@ -142,27 +147,27 @@ test('はじめから終わりまで：言う、足りない所を決める、�
 
   // 手元の物は、そのまま残る
   await page.goto('/requests');
-  await expect(page.locator('.room-tile').first()).toHaveText(new RegExp(`${box.name}手元にあります`));
+  await expect(page.locator('.room-tile').first()).toHaveText(new RegExp(`${box.name}納品済み`));
   expect(sent).toEqual([]);
 });
 
-test('だれかが買うと、ほかの画面にいても知らせが来る。押すと、その物の部屋へ。アカウントの「売れた物」にも数が出る', async ({ page }) => {
+test('だれかが買うと、ほかの画面にいても知らせが来る。押すと、その物の部屋へ。アカウントの「販売実績」にも数が出る', async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto('/requests');
   await page.locator('.room-tile', { hasText: keypad.name }).click();
   await page.getByRole('button', { name: text.more }).click();
-  await page.getByRole('dialog', { name: text.more }).getByRole('button', { name: '見つけるに出す' }).click();
-  await page.getByRole('dialog', { name: '見つけるに出す' }).getByRole('button', { name: '出す' }).click();
+  await page.getByRole('dialog', { name: text.more }).getByRole('button', { name: '出品する' }).click();
+  await page.getByRole('dialog', { name: '製品の出品' }).getByRole('button', { name: '出品する' }).click();
   await expect(page).toHaveURL('/made');
   await page.getByRole('link', { name: text.nav.make }).click();
   const note = page.locator('.room-news');
-  await expect(note).toHaveText(`見本さんが、${keypad.name}を買いました`, { timeout: 20_000 });
+  await expect(note).toHaveText(`見本利用者が「${keypad.name}」を購入しました`, { timeout: 20_000 });
   await note.click();
-  await expect(sub(page)).toHaveText('1 個 売れました。');
+  await expect(sub(page)).toHaveText('販売数：1 個');
   await page.goto('/account');
-  await expect(you(page).getByRole('link', { name: /^売れた物/ })).toContainText('1 個');
-  await you(page).getByRole('link', { name: /^売れた物/ }).click();
-  await expect(you(page)).toContainText('まだ決めていません');
+  await expect(you(page).getByRole('link', { name: /^販売実績/ })).toContainText('1 個');
+  await you(page).getByRole('link', { name: /^販売実績/ }).click();
+  await expect(you(page)).toContainText('収益の配分未定');
   expect(sent).toEqual([]);
 });
 
@@ -193,9 +198,9 @@ test('ほかの人の物を、そのまま買える。見せている物は残�
   await page.getByRole('button', { name: text.find.see, exact: true }).click();
   await expect(page).toHaveURL(box.path);
   await expect(sub(page)).toHaveText(box.line);
-  await act(page).getByRole('button', { name: `${yen(box.price)}で買う` }).click();
-  await page.getByRole('dialog', { name: '買う' }).getByRole('button', { name: '買う' }).click();
-  await expect(big(page)).toHaveText('部品を集めています。', answered);
+  await act(page).getByRole('button', { name: `${yen(box.price)}で購入` }).click();
+  await page.getByRole('dialog', { name: '購入する' }).getByRole('button', { name: '購入する' }).click();
+  await expect(big(page)).toHaveText('部品を調達しています。', answered);
   await expect(page).toHaveURL(ROOM);
   await expect(page).not.toHaveURL(box.path);
   await page.goto('/requests');
@@ -235,13 +240,32 @@ test('まだ公開していない例：はじめの画面の、いちばん前�
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(box.words);
 });
 
+test('この端末に残っている見本は、前の言い方で残っていても、今の言い方で見せる。自分で書いた言葉は、そのまま', async ({ page }) => {
+  const part = { phase: 'here', born: Date.now(), held: false, value: 0, tone: 1, pace: 1 };
+  const own = { path: `/requests/${'a'.repeat(32)}`, words: 'いつもの小さな明かり' };
+  const canned = { path: `/requests/${'b'.repeat(32)}`, words: '左手だけで使う、4 つのキー' };
+  const post = { path: `/requests/${'c'.repeat(32)}`, kind: 'lamp', name: '小さな明かり', line: '3.4 × 2.4 cm。USB-C でつなぎます。', tone: 1, sold: 2 };
+  const saved = { things: [{ ...part, ...canned, kind: 'keypad' }, { ...part, ...own, kind: 'lamp' }], posts: [post] };
+  await page.addInitScript((store) => localStorage.setItem('ld-samples', store), JSON.stringify(saved));
+  const title = page.getByRole('heading', { level: 1 });
+  await page.goto(canned.path);
+  await expect(title).toHaveText(text.home.ideas[0]);
+  await page.goto(own.path);
+  await expect(title).toHaveText(own.words);
+  // 出した物は、いちばん前に並ぶ
+  await page.goto('/made');
+  await page.getByRole('button', { name: text.find.last }).click();
+  await expect(found(page)).toHaveText(lamp.name);
+  await expect(page.locator('.room-found')).toContainText('3.4 × 2.4 cm、USB-C 接続');
+});
+
 test('答えられない頼みは、答えられないと言う。そのまま頼むと、見本でない、本当の下書きになる', async ({ page }) => {
   const words = mark('海の底まで歩く靴');
   await page.goto('/home');
   await say(page, words);
-  await expect(big(page)).toHaveText('まだ、答えられません。', answered);
+  await expect(big(page)).toHaveText('現時点では判定できません。', answered);
   await expect(sampleMark(page)).toHaveText(text.sample);
-  await act(page).getByRole('button', { name: 'このまま頼む' }).click();
+  await act(page).getByRole('button', { name: 'この内容で依頼' }).click();
   await expect(big(page)).toHaveText(text.wants.draft.title);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(words);
   await expect(sampleMark(page)).toHaveCount(0);
@@ -286,15 +310,15 @@ test('見本は、運営の紙で切れる。切ると、本物だけになる�
   await expect(page.getByRole('dialog', { name: copyEn.account.heading }).getByText(copyEn.room.you.coming)).toHaveCount(0);
 });
 
-test('これからのアカウント：プラン、届け先、支払い、売れた物。見本と書いてあり、何も入れられない', async ({ page }) => {
+test('これからのアカウント：プラン、配送先、支払方法、販売実績。見本と書いてあり、何も入れられない', async ({ page }) => {
   await page.goto('/home');
   await person(page).click();
   const sheet = you(page);
   for (const [name, words] of [
-    ['プラン', '値段まだ決めていません'],
-    ['届け先', '今は見本なので、住所は入れられません。'],
-    ['支払い', '今は見本なので、カードは入れられません。'],
-    ['売れた物', 'まだ、ありません。'],
+    ['プラン', '価格未定'],
+    ['配送先', '現在は見本のため、住所は入力できません。'],
+    ['支払方法', '現在は見本のため、カード情報は入力できません。'],
+    ['販売実績', '販売実績はありません。'],
   ] as const) {
     await sheet.getByRole('link', { name: new RegExp(`^${name}`) }).click();
     await expect(sheet.getByRole('heading', { level: 2 })).toHaveText(name);
@@ -322,18 +346,18 @@ for (const { width, height } of WIDTHS) {
     await expect(big(page)).toHaveText(box.lack, answered);
     await checkScreen(page, `足りない答え ${width}`);
     await page.getByRole('slider', { name: box.width }).press('End');
-    await expect(big(page)).toHaveText('作れます。', answered);
+    await expect(big(page)).toHaveText('製作可能です。', answered);
     await checkScreen(page, `作れる答え ${width}`);
     await act(page).getByRole('button').click();
-    await expect(page.getByRole('dialog', { name: '買う' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: '購入する' })).toBeVisible();
     await checkScreen(page, `買う紙 ${width}`);
     await page.keyboard.press('Escape');
     await page.goto('/requests');
     await page.locator('.room-tile', { hasText: keypad.name }).click();
     await expect(bar(page)).toBeVisible();
     await checkScreen(page, `手元にある物 ${width}`);
-    await say(page, '見つけるに出して');
-    await expect(page.getByRole('dialog', { name: '見つけるに出す' })).toBeVisible();
+    await say(page, '出品する');
+    await expect(page.getByRole('dialog', { name: '製品の出品' })).toBeVisible();
     await checkScreen(page, `出す紙 ${width}`);
   });
 }

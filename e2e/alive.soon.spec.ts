@@ -28,9 +28,9 @@ test('押すと、中のプログラムが答えて光る。ふたを開けて�
   await expect(dark).toHaveCount(0, { timeout: SLOW });
 
   // 同じ言葉で、開いて、閉じる
-  await say(page, '中を見せて');
+  await say(page, '内部を表示');
   await expect(press).toHaveCount(0, { timeout: SLOW });
-  await say(page, '中を見せて');
+  await say(page, '内部を表示');
   await expect(press).toBeAttached({ timeout: SLOW });
 
   await page.getByRole('button', { name: text.back, exact: true }).click();

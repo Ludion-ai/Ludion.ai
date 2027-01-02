@@ -15,23 +15,23 @@ const nextReset = (): string => {
 function Plan() {
   return (
     <>
-      <div className="room-meter" role="img" aria-label="のこり 70 パーセント">
+      <div className="room-meter" role="img" aria-label="残量 70 パーセント">
         <i style={{ width: '70%' }} />
       </div>
-      <p className="room-lead">あと 70 %</p>
-      <p>5 時間ごとに、話せる量が戻ります。次は {nextReset()} です。</p>
+      <p className="room-lead">残量 70 %</p>
+      <p>利用量は 5 時間ごとにリセットされます。次回は {nextReset()} です。</p>
       <dl>
         <div>
           <dt>無料</dt>
-          <dd>今のプラン</dd>
+          <dd>現在のプラン</dd>
         </div>
         <div>
-          <dt>上のプラン</dt>
-          <dd>もっと賢い AI が、長く考えます</dd>
+          <dt>上位プラン</dt>
+          <dd>より高性能な AI が、より長い時間をかけて検討します</dd>
         </div>
         <div>
-          <dt>値段</dt>
-          <dd>まだ決めていません</dd>
+          <dt>価格</dt>
+          <dd>未定</dd>
         </div>
       </dl>
     </>
@@ -42,12 +42,12 @@ function Address() {
   return (
     <>
       <div className="room-label">
-        <small>お届け先</small>
+        <small>配送先</small>
         <p>〒000-0000</p>
         <p>見本県 見本市 見本 1-2-3</p>
         <b>見本 太郎 様</b>
       </div>
-      <p>買う時は、ここに届きます。今は見本なので、住所は入れられません。</p>
+      <p>購入した製品の配送先です。現在は見本のため、住所は入力できません。</p>
     </>
   );
 }
@@ -59,7 +59,7 @@ function Card() {
         <b>見本カード</b>
         <span>•••• 0000</span>
       </div>
-      <p>買うボタンを押した時だけ、ここから払います。今は見本なので、カードは入れられません。</p>
+      <p>購入を確定した場合にのみ、このカードで決済します。現在は見本のため、カード情報は入力できません。</p>
     </>
   );
 }
@@ -69,8 +69,8 @@ function Sales() {
   if (posts.length === 0) {
     return (
       <>
-        <p className="room-lead">まだ、ありません。</p>
-        <p>手元にある物を「見つける」に出すと、ほかの人が買えるようになります。</p>
+        <p className="room-lead">販売実績はありません。</p>
+        <p>所有製品を出品すると、他の利用者が購入できるようになります。</p>
       </>
     );
   }
@@ -84,12 +84,12 @@ function Sales() {
           </div>
         ))}
         <div>
-          <dt>あなたの取り分</dt>
-          <dd>まだ決めていません</dd>
+          <dt>収益の配分</dt>
+          <dd>未定</dd>
         </div>
       </dl>
       <button type="button" className="room-key" data-quiet="" onClick={() => room.navigate('/made')}>
-        見つけるで見る
+        製品一覧で表示
       </button>
     </>
   );
@@ -104,7 +104,7 @@ export interface FuturePart {
 
 export const FUTURE: readonly FuturePart[] = [
   { key: 'plan', label: 'プラン', value: () => '無料', body: () => <Plan /> },
-  { key: 'address', label: '届け先', value: () => '見本市', body: () => <Address /> },
-  { key: 'card', label: '支払い', value: () => '•••• 0000', body: () => <Card /> },
-  { key: 'sales', label: '売れた物', value: () => `${openedSample()?.sold ?? 0} 個`, body: () => <Sales /> },
+  { key: 'address', label: '配送先', value: () => '見本市', body: () => <Address /> },
+  { key: 'card', label: '支払方法', value: () => '•••• 0000', body: () => <Card /> },
+  { key: 'sales', label: '販売実績', value: () => `${openedSample()?.sold ?? 0} 個`, body: () => <Sales /> },
 ];

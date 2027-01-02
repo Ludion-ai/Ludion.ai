@@ -14,6 +14,8 @@ export interface Kind {
   words: string;
   name: string;
   line: string;
+  /** 前の言い方（words、name、line）。この端末に残っている見本を、今の言い方で見せる */
+  once?: readonly string[];
   /** この言葉が入っていたら、この物 */
   match: RegExp;
   price: number;
@@ -34,20 +36,20 @@ export interface Kind {
   commands: readonly Command[];
 }
 
-const NOT_MADE = '実物は、まだ作っていません。';
-const FITS = '部品が中に収まること。ふたが閉まること。';
-const CHANGE = ['黒くして', '中を見せて'];
+const NOT_MADE = '実物は製作していません。';
+const FITS = '部品が筐体に収まり、蓋が閉じることを、計算で確認しています。';
+const CHANGE = ['黒に変更', '内部を表示'];
 
 const lights: readonly Command[] = [
   { say: /消|暗/, reply: { glow: false } },
-  { say: /つけ|光|明る/, reply: { glow: true } },
+  { say: /つけ|点灯|光|明る/, reply: { glow: true } },
 ];
 
-/** 「A をコピーに」の、後ろの方 */
-const jobOf = (words: string): string => words.replace(/^\s*[A-Da-dＡ-Ｄ]\s*(を|は)?\s*/, '').replace(/\s*(に|にして|にする|へ)?[。.]?\s*$/, '') || 'その動き';
+/** 「A にコピーを割り当て」の、後ろの方 */
+const jobOf = (words: string): string => words.replace(/^\s*[A-Da-dＡ-Ｄ]\s*(を|は|に)?\s*/, '').replace(/\s*(を?(割り?当て?|設定)(る|て|する|して)?|に(する|して|変更)?|へ)?(ください)?[。.]?\s*$/, '') || 'その操作';
 const keys: readonly Command[] = ['AaＡ', 'BbＢ', 'CcＣ', 'DdＤ'].map((letters, index) => ({
   say: new RegExp(`^\\s*[${letters}]`),
-  reply: (words) => ({ play: `press:${index}`, say: `${letters[0]} を、${jobOf(words)}にしました。` }),
+  reply: (words) => ({ play: `press:${index}`, say: `${letters[0]} に「${jobOf(words)}」を割り当てました。` }),
 }));
 
 export type Kinds = Readonly<Record<string, Kind>>;
@@ -55,9 +57,10 @@ export type Kinds = Readonly<Record<string, Kind>>;
 /** 見つけるに並ぶ順。はじめに真ん中に来るのは、2 つ目 */
 const KINDS: Kinds = {
   lamp: {
-    words: '机のすみの、小さな明かり',
-    name: '小さな明かり',
-    line: '3.4 × 2.4 cm。USB-C でつなぎます。',
+    words: '机上用の小型照明',
+    name: '小型照明',
+    line: '3.4 × 2.4 cm、USB-C 接続',
+    once: ['机のすみの、小さな明かり', '小さな明かり', '3.4 × 2.4 cm。USB-C でつなぎます。'],
     match: /明かり|あかり|ランプ|ライト|照明|光/,
     price: 9800,
     maker: 'Ludion',
@@ -65,19 +68,20 @@ const KINDS: Kinds = {
     shape: madeShape('lamp'),
     size: [34, 25, 12],
     facts: [
-      ['大きさ', '3.4 × 2.4 × 1.2 cm'],
-      ['つなぎ方', 'USB-C'],
+      ['寸法', '3.4 × 2.4 × 1.2 cm'],
+      ['接続方式', 'USB-C'],
     ],
     sure: FITS,
     notYet: NOT_MADE,
-    talk: ['夜にして', '消して', 'つけて'],
+    talk: ['室内灯を消す', '消灯', '点灯'],
     change: CHANGE,
     commands: lights,
   },
   keypad: {
-    words: '左手だけで使う、4 つのキー',
-    name: '4 つのキー',
-    line: '6.2 × 4.4 cm。USB-C でつなぎます。',
+    words: '左手で操作する、4 キーのキーボード',
+    name: '小型キーボード',
+    line: '6.2 × 4.4 cm、USB-C 接続',
+    once: ['左手だけで使う、4 つのキー', '4 つのキー', '6.2 × 4.4 cm。USB-C でつなぎます。'],
     match: /キー|ボタン|ショートカット|左手|パソコン/,
     price: 9800,
     maker: 'Ludion',
@@ -85,32 +89,33 @@ const KINDS: Kinds = {
     shape: madeShape('keypad-4'),
     size: [62, 45, 27],
     facts: [
-      ['大きさ', '6.2 × 4.4 × 2.7 cm'],
-      ['つなぎ方', 'USB-C'],
+      ['寸法', '6.2 × 4.4 × 2.7 cm'],
+      ['接続方式', 'USB-C'],
     ],
     sure: FITS,
     notYet: NOT_MADE,
-    talk: ['A をコピーに', 'B を貼り付けに'],
+    talk: ['A にコピーを割り当て', 'B に貼り付けを割り当て'],
     change: CHANGE,
     commands: keys,
   },
   light3: {
-    words: '順番に光る、3 つの明かり',
-    name: '3 つの明かり',
-    line: '4.8 × 2.4 cm。USB-C でつなぎます。',
-    match: /順番|3 ?つ|三つ|信号/,
+    words: '順番に点灯する、3 灯の照明',
+    name: '3 灯照明',
+    line: '4.8 × 2.4 cm、USB-C 接続',
+    once: ['順番に光る、3 つの明かり', '3 つの明かり', '4.8 × 2.4 cm。USB-C でつなぎます。'],
+    match: /順番|3 ?[つ灯]|三[つ灯]|信号/,
     price: 9800,
-    maker: '見本さん',
+    maker: '見本利用者',
     path: '/made/light-3',
     shape: madeShape('light-3'),
     size: [48, 25, 12],
     facts: [
-      ['大きさ', '4.8 × 2.4 × 1.2 cm'],
-      ['つなぎ方', 'USB-C'],
+      ['寸法', '4.8 × 2.4 × 1.2 cm'],
+      ['接続方式', 'USB-C'],
     ],
     sure: FITS,
     notYet: NOT_MADE,
-    talk: ['夜にして', '消して', 'つけて'],
+    talk: ['室内灯を消す', '消灯', '点灯'],
     change: CHANGE,
     commands: lights,
   },
@@ -123,7 +128,7 @@ export type Extra = Readonly<Record<string, Kind | null>>;
 export function gather(more: Extra = {}) {
   const of = (name: string): Kind | null => more[name] ?? KINDS[name] ?? null;
   const row = [...new Set([...Object.keys(more), ...Object.keys(KINDS)])].filter((name) => more[name] !== null);
-  // 言葉から選ぶ時は、後ろから見る。「順番に光る、3 つの明かり」は、明かりより先
+  // 言葉から選ぶ時は、後ろから見る。「順番に点灯する、3 灯の照明」は、ほかの照明より先
   const order = [...row].reverse();
   const first = (suits: (kind: Kind) => boolean): string | null =>
     order.find((name) => {

@@ -16,13 +16,13 @@ export const siteModeOf = (env: { SITE_MODE?: string }): SiteMode => (env.SITE_M
 export const signupClosed = (env: { SITE_MODE?: string }): boolean => siteModeOf(env) === 'soon';
 
 /** 503 の本文。 */
-export const PREPARING = { error: 'site_preparing', message: 'Ludion is being prepared. This is not available right now.' } as const;
+export const PREPARING = { error: 'site_preparing', message: 'Ludion is in preparation for launch. This is not currently available.' } as const;
 
 export const LLMS_TXT = `# Ludion
 
-> Ludion is being prepared. It is becoming a place where an AI designs an electronic product for you, and it is made from a single unit and delivered to you.
+> Ludion is a service in which AI designs an electronic device exclusively for each customer, and the device is produced from a single unit and delivered. It is currently in preparation for launch.
 
-The UI works, the API (/api/v1) and the MCP server (/mcp) are not available right now. They answer 503.
+The UI works, the API (/api/v1), and the MCP server (/mcp) are not currently available. They respond with 503.
 `;
 
 /**

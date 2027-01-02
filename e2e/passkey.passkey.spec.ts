@@ -50,10 +50,10 @@ async function credentialsOf({ cdp, authenticatorId }: Authenticator) {
 async function createAccount(page: Page, handle: string) {
   await page.goto('/signup');
   await page.getByLabel('ユーザー名').fill(handle);
-  await expect(page.getByText('使えます', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'パスキーを作る' }).click();
+  await expect(page.getByText('使用できます', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'パスキーを作成' }).click();
   const code = (await page.locator('[data-recovery-code]').textContent())!;
-  await page.getByRole('link', { name: '保存したので続ける' }).click();
+  await page.getByRole('link', { name: '保存を確認し、続行' }).click();
   await expect(page).toHaveURL('/home');
   return code;
 }
@@ -103,30 +103,30 @@ test.describe('作る', () => {
     await addAuthenticator(page);
     const handle = newHandle('create');
     await page.goto('/login?next=/made');
-    await page.getByRole('link', { name: 'パスキーでアカウントを作る' }).click();
+    await page.getByRole('link', { name: 'パスキーでアカウントを作成' }).click();
     await expect(page).toHaveURL(`/signup?next=${encodeURIComponent('/made')}`);
 
     // なくしたときのことを、作る前に書く
-    await expect(page.getByText('パスキーを全部なくし、回復のコードもないときは、アカウントに入れません', { exact: false })).toBeVisible();
-    await expect(page.getByText('2つ目のパスキーを別の端末で作るか、Google か GitHub を足すと安全です', { exact: false })).toBeVisible();
+    await expect(page.getByText('すべてのパスキーを失い、回復コードもない場合は、ログインできなくなります', { exact: false })).toBeVisible();
+    await expect(page.getByText('別の端末で2つ目のパスキーを作成するか、Google または GitHub を追加することを推奨します', { exact: false })).toBeVisible();
 
     // handle の決まり
     const input = page.getByLabel('ユーザー名');
-    const button = page.getByRole('button', { name: 'パスキーを作る' });
+    const button = page.getByRole('button', { name: 'パスキーを作成' });
     await expect(button).toBeDisabled();
     await input.fill('admin');
-    await expect(page.getByText('このユーザー名は使えません')).toBeVisible();
+    await expect(page.getByText('このユーザー名は使用できません')).toBeVisible();
     await expect(button).toBeDisabled();
     await input.fill(handle);
-    await expect(page.getByText('使えます', { exact: true })).toBeVisible();
+    await expect(page.getByText('使用できます', { exact: true })).toBeVisible();
     await button.click();
 
     // 回復のコード
-    await expect(page.getByRole('heading', { name: 'アカウントを作りました' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'アカウントを作成しました' })).toBeVisible();
     const code = (await page.locator('[data-recovery-code]').textContent())!;
     expect(code).toMatch(/^([0-9A-HJKMNP-TV-Z]{5}-){5}[0-9A-HJKMNP-TV-Z]$/);
-    await expect(page.getByText('今しか見せません', { exact: false })).toBeVisible();
-    await page.getByRole('link', { name: '保存したので続ける' }).click();
+    await expect(page.getByText('表示されるのは今回のみです', { exact: false })).toBeVisible();
+    await page.getByRole('link', { name: '保存を確認し、続行' }).click();
 
     await expect(page).toHaveURL('/made');
 
@@ -198,14 +198,14 @@ test.describe('作る', () => {
     const handle = newHandle('racing');
     await page.goto('/signup');
     await page.getByLabel('ユーザー名').fill(handle);
-    await expect(page.getByText('使えます', { exact: true })).toBeVisible();
+    await expect(page.getByText('使用できます', { exact: true })).toBeVisible();
     // ボタンを押す前に、ほかの人が取る。確かめの答えは「使える」のまま
     await page.route('**/auth/passkey/register/verify', async (route) => {
       await d1(`INSERT INTO users (id, handle, created_at) VALUES (${quote(`test-${handle}`)}, ${quote(handle)}, 1)`);
       await route.continue();
     });
-    await page.getByRole('button', { name: 'パスキーを作る' }).click();
-    await expect(page.getByText('ほかの人が使っています')).toBeVisible();
+    await page.getByRole('button', { name: 'パスキーを作成' }).click();
+    await expect(page.getByText('他の利用者が使用しています')).toBeVisible();
     expect(await d1(`SELECT id FROM users WHERE handle = ${quote(handle)}`)).toEqual([{ id: `test-${handle}` }]);
   });
 
@@ -220,13 +220,13 @@ test.describe('作る', () => {
     });
     await page.goto('/signup');
     await page.getByLabel('ユーザー名').fill(handle);
-    await expect(page.getByText('使えます', { exact: true })).toBeVisible();
+    await expect(page.getByText('使用できます', { exact: true })).toBeVisible();
     const verify = page.waitForResponse('**/auth/passkey/register/verify');
-    await page.getByRole('button', { name: 'パスキーを作る' }).click();
+    await page.getByRole('button', { name: 'パスキーを作成' }).click();
     const response = await verify;
     expect(response.status()).toBe(400);
     expect(await response.json()).toEqual({ error: 'verification_failed' });
-    await expect(page.getByText('アカウントを作れませんでした')).toBeVisible();
+    await expect(page.getByText('アカウントを作成できませんでした')).toBeVisible();
     expect(await userIdOf(handle)).toBeUndefined();
   });
 
@@ -241,9 +241,9 @@ test.describe('作る', () => {
     });
     await page.goto('/signup');
     await page.getByLabel('ユーザー名').fill(handle);
-    await expect(page.getByText('使えます', { exact: true })).toBeVisible();
+    await expect(page.getByText('使用できます', { exact: true })).toBeVisible();
     const verify = page.waitForResponse('**/auth/passkey/register/verify');
-    await page.getByRole('button', { name: 'パスキーを作る' }).click();
+    await page.getByRole('button', { name: 'パスキーを作成' }).click();
     expect((await verify).status()).toBe(400);
     expect(await userIdOf(handle)).toBeUndefined();
 
@@ -277,7 +277,7 @@ test.describe('ログイン', () => {
     await page.goto('/login');
     await page.route('**/auth/passkey/login/verify', (route) => route.fulfill({ status: 400, json: { error: 'bad_challenge' } }), { times: 1 });
     await page.getByRole('button', { name: 'パスキーでログイン' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'ログインをやり直してください' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: '再度ログインしてください' })).toBeVisible();
     await page.getByRole('button', { name: 'パスキーでログイン' }).click();
     await expect(page).toHaveURL('/home');
   });
@@ -286,18 +286,18 @@ test.describe('ログイン', () => {
     await addAuthenticator(page);
     await page.goto(`/signup?next=${encodeURIComponent('/about')}`);
     await page.getByLabel('ユーザー名').fill(newHandle('retry'));
-    await expect(page.getByText('使えます', { exact: true })).toBeVisible();
+    await expect(page.getByText('使用できます', { exact: true })).toBeVisible();
     await page.route('**/auth/passkey/register/verify', (route) => route.fulfill({ status: 400, json: { error: 'bad_challenge' } }));
-    await page.getByRole('button', { name: 'パスキーを作る' }).click();
+    await page.getByRole('button', { name: 'パスキーを作成' }).click();
     await expect(page).toHaveURL(`/login?next=${encodeURIComponent('/about')}&error=login_retry`);
-    await expect(page.getByRole('status').filter({ hasText: 'ログインをやり直してください' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: '再度ログインしてください' })).toBeVisible();
   });
 
   test('アプリの中のブラウザでパスキーが断られたら、Google と同じ知らせを出す。ふつうのブラウザの取り消しには出さない', async ({ browser, baseURL }) => {
     const refuse = () => {
       Object.defineProperty(navigator.credentials, 'get', { value: () => Promise.reject(new DOMException('refused', 'NotAllowedError')) });
     };
-    const message = 'アプリの中のブラウザでは Google でログインできないことがあります';
+    const message = 'アプリ内ブラウザでは、Google でログインできない場合があります';
     const inApp = await browser.newContext({ baseURL, locale: 'ja-JP', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Twitter for iPhone/11.0' });
     await inApp.addInitScript(refuse);
     const inAppPage = await inApp.newPage();
@@ -463,17 +463,17 @@ test.describe('足す、外す', () => {
     await other.login(login);
     const id = (await userIdOf(login))!;
 
-    await expect(page.getByText('まだありません')).toBeVisible();
-    await page.getByLabel('パスキーの名前（任意）').fill('iPhone');
-    await page.getByRole('button', { name: 'パスキーを足す' }).click();
+    await expect(page.getByText('登録されていません')).toBeVisible();
+    await page.getByLabel('パスキーの名称（任意）').fill('iPhone');
+    await page.getByRole('button', { name: 'パスキーを追加' }).click();
     await expect(page.getByText('iPhone', { exact: true })).toBeVisible();
-    await expect(page.getByText('まだログインに使っていません')).toBeVisible();
-    await expect(page.getByLabel('パスキーの名前（任意）')).toHaveValue('');
+    await expect(page.getByText('ログインに使用されていません')).toBeVisible();
+    await expect(page.getByLabel('パスキーの名称（任意）')).toHaveValue('');
 
     expect(await d1(`SELECT label FROM passkeys WHERE user_id = ${quote(id)}`)).toEqual([{ label: 'iPhone' }]);
     expect((await other.fetch('/api/account')).status).toBe(401);
     expect(await d1(`SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ${quote(id)}`)).toEqual([{ n: 0 }]);
-    await expect(page.getByText('ありません。パスキーをなくすと入れなくなるので、作ってください')).toBeVisible();
+    await expect(page.getByText('作成されていません。パスキーを失うとログインできなくなるため、作成してください')).toBeVisible();
 
     const [credential] = await credentialsOf(authenticator);
     const visitor = new Visitor();
@@ -488,8 +488,8 @@ test.describe('足す、外す', () => {
     // 別の端末（別の認証器）で足す
     await authenticator.cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: authenticator.authenticatorId });
     await addAuthenticator(page);
-    await page.getByLabel('パスキーの名前（任意）').fill('Mac');
-    await page.getByRole('button', { name: 'パスキーを足す' }).click();
+    await page.getByLabel('パスキーの名称（任意）').fill('Mac');
+    await page.getByRole('button', { name: 'パスキーを追加' }).click();
     await expect(page.getByText('Mac', { exact: true })).toBeVisible();
     expect(await d1(`SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ${quote(id)}`)).toEqual([{ n: 2 }]);
     expect((await context.cookies()).some((cookie) => cookie.name === 'ld_session')).toBe(true);
@@ -502,12 +502,12 @@ test.describe('足す、外す', () => {
     const id = (await userIdOf(login))!;
     const stamp = Date.now() - 5 * 60 * 1000;
     await d1(`UPDATE sessions SET auth_at = ${stamp} WHERE user_id = ${quote(id)}`);
-    await page.getByLabel('パスキーの名前（任意）').fill('Short');
-    await page.getByRole('button', { name: 'パスキーを足す' }).click();
+    await page.getByLabel('パスキーの名称（任意）').fill('Short');
+    await page.getByRole('button', { name: 'パスキーを追加' }).click();
     await expect(page.getByText('Short', { exact: true })).toBeVisible();
     expect(await d1(`SELECT auth_at FROM sessions WHERE user_id = ${quote(id)}`)).toEqual([{ auth_at: stamp }]);
-    await page.getByRole('button', { name: 'Short を外す' }).click();
-    await expect(page.getByText('まだありません')).toBeVisible();
+    await page.getByRole('button', { name: 'Short を削除' }).click();
+    await expect(page.getByText('登録されていません')).toBeVisible();
     expect(await d1(`SELECT auth_at FROM sessions WHERE user_id = ${quote(id)}`)).toEqual([{ auth_at: stamp }]);
   });
 
@@ -522,9 +522,9 @@ test.describe('足す、外す', () => {
     expect(await response.json()).toEqual({ error: 'reauth_required' });
 
     await page.reload();
-    await expect(page.getByRole('button', { name: 'パスキーを足す' })).toHaveCount(0);
-    await page.getByRole('link', { name: 'GitHub でもう一度ログインする' }).click();
-    await expect(page.getByRole('button', { name: 'パスキーを足す' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'パスキーを追加' })).toHaveCount(0);
+    await page.getByRole('link', { name: 'GitHub で再度ログイン' }).click();
+    await expect(page.getByRole('button', { name: 'パスキーを追加' })).toBeVisible();
   });
 
   test('作り始めた後に10分を過ぎたら、置かない', async ({ page }) => {
@@ -537,7 +537,7 @@ test.describe('足す、外す', () => {
       await route.continue();
     });
     const verify = page.waitForResponse('**/auth/passkey/register/verify');
-    await page.getByRole('button', { name: 'パスキーを足す' }).click();
+    await page.getByRole('button', { name: 'パスキーを追加' }).click();
     expect((await verify).status()).toBe(403);
     expect(await d1(`SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ${quote(id)}`)).toEqual([{ n: 0 }]);
   });
@@ -546,11 +546,11 @@ test.describe('足す、外す', () => {
     const login = newHandle('remover');
     const authenticator = await addAuthenticator(page);
     await signSession(page, login);
-    await page.getByLabel('パスキーの名前（任意）').fill('Key');
-    await page.getByRole('button', { name: 'パスキーを足す' }).click();
+    await page.getByLabel('パスキーの名称（任意）').fill('Key');
+    await page.getByRole('button', { name: 'パスキーを追加' }).click();
     await expect(page.getByText('Key', { exact: true })).toBeVisible();
     const id = (await userIdOf(login))!;
-    await page.getByRole('button', { name: '回復のコードを作り直す' }).click();
+    await page.getByRole('button', { name: '回復コードを再作成' }).click();
     await expect(page.locator('[data-recovery-code]')).toBeVisible();
     expect(await d1(`SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ${quote(id)}`)).toEqual([{ n: 1 }]);
     const [credential] = await credentialsOf(authenticator);
@@ -562,9 +562,9 @@ test.describe('足す、外す', () => {
     expect((await page.request.post(`/api/account/passkeys/${credentialId}/remove`, { headers: { Origin: ownOrigin() } })).status()).toBe(403);
 
     await page.reload();
-    await page.getByRole('link', { name: 'GitHub でもう一度ログインする' }).click();
-    await page.getByRole('button', { name: 'Key を外す' }).click();
-    await expect(page.getByText('まだありません')).toBeVisible();
+    await page.getByRole('link', { name: 'GitHub で再度ログイン' }).click();
+    await page.getByRole('button', { name: 'Key を削除' }).click();
+    await expect(page.getByText('登録されていません')).toBeVisible();
     expect(await d1(`SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ${quote(id)}`)).toEqual([{ n: 0 }]);
     expect(await d1(`SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ${quote(id)}`)).toEqual([{ n: 0 }]);
     expect((await other.fetch('/api/account')).status).toBe(401);
@@ -585,16 +585,16 @@ test.describe('足す、外す', () => {
     expect(await d1(`SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ${quote(id)}`)).toEqual([{ n: 1 }]);
 
     await page.goto('/account#login');
-    await expect(page.getByText('ほかに手段がないので、外せません')).toBeVisible();
-    await expect(page.getByRole('button', { name: '名前のないパスキー を外す' })).toHaveCount(0);
+    await expect(page.getByText('他にログイン方法がないため、解除できません')).toBeVisible();
+    await expect(page.getByRole('button', { name: '名称未設定のパスキー を削除' })).toHaveCount(0);
 
     // GitHub を足すと、どちらも外せる。GitHub を外しても、パスキーが残る
     await page.context().addCookies([{ name: 'fake_user', value: newHandle('ghfor'), url: FAKE_GITHUB }]);
-    await page.getByRole('link', { name: 'GitHub を足す' }).click();
-    await expect(page.getByRole('button', { name: 'GitHub を外す' })).toBeVisible();
-    await expect(page.getByRole('button', { name: '名前のないパスキー を外す' })).toBeVisible();
-    await page.getByRole('button', { name: 'GitHub を外す' }).click();
-    await expect(page.getByRole('link', { name: 'GitHub を足す' })).toBeVisible();
+    await page.getByRole('link', { name: 'GitHub を追加' }).click();
+    await expect(page.getByRole('button', { name: 'GitHub を解除' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '名称未設定のパスキー を削除' })).toBeVisible();
+    await page.getByRole('button', { name: 'GitHub を解除' }).click();
+    await expect(page.getByRole('link', { name: 'GitHub を追加' })).toBeVisible();
     expect(await d1(`SELECT COUNT(*) AS n FROM identities WHERE user_id = ${quote(id)}`)).toEqual([{ n: 0 }]);
     expect(await d1(`SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ${quote(id)}`)).toEqual([{ n: 1 }]);
   });
@@ -626,7 +626,7 @@ test.describe('もう一度のログイン（パスキー）', () => {
     await ageSessions(id);
     await page.goto('/account/delete');
     await expect(page.getByRole('button', { name: '退会する' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'パスキーでもう一度ログインする' }).click();
+    await page.getByRole('button', { name: 'パスキーで再度ログイン' }).click();
     await page.getByRole('button', { name: '退会する' }).click();
     await expect(page).toHaveURL('/');
     expect(await d1(`SELECT COUNT(*) AS n FROM users WHERE id = ${quote(id)}`)).toEqual([{ n: 0 }]);
@@ -683,12 +683,12 @@ test.describe('回復のコード', () => {
     const fresh = await page.context().browser()!.newContext({ baseURL: ownOrigin(), locale: 'ja-JP' });
     const freshPage = await fresh.newPage();
     await freshPage.goto('/login');
-    await freshPage.getByRole('button', { name: '回復のコードで入る' }).click();
-    await freshPage.getByLabel('回復のコード').fill(code.toLowerCase());
-    await freshPage.getByRole('button', { name: '入る', exact: true }).click();
+    await freshPage.getByRole('button', { name: '回復コードを使用' }).click();
+    await freshPage.getByLabel('回復コード').fill(code.toLowerCase());
+    await freshPage.getByRole('button', { name: 'ログイン', exact: true }).click();
     await expect(freshPage).toHaveURL('/account?recovered=1');
-    await expect(freshPage.getByRole('alert')).toContainText('回復のコードで入りました');
-    await expect(freshPage.getByText('ありません。パスキーをなくすと入れなくなるので、作ってください')).toBeVisible();
+    await expect(freshPage.getByRole('alert')).toContainText('回復コードでログインしました');
+    await expect(freshPage.getByText('作成されていません。パスキーを失うとログインできなくなるため、作成してください')).toBeVisible();
     // 紙のはじめの一覧に戻ると、その人の名前が出る
     await freshPage.getByRole('dialog', { name: 'アカウント' }).getByRole('button', { name: '戻る' }).click();
     await expect(freshPage.getByText(`@${handle}`).first()).toBeVisible();
@@ -707,10 +707,10 @@ test.describe('回復のコード', () => {
 
   test('画面：違うコードは断りを出す。人の情報を教えない', async ({ page }) => {
     await page.goto('/login');
-    await page.getByRole('button', { name: '回復のコードで入る' }).click();
-    await page.getByLabel('回復のコード').fill('NOT-A-REAL-CODE');
-    await page.getByRole('button', { name: '入る', exact: true }).click();
-    await expect(page.getByText('回復のコードが違うか、もう使われています')).toBeVisible();
+    await page.getByRole('button', { name: '回復コードを使用' }).click();
+    await page.getByLabel('回復コード').fill('NOT-A-REAL-CODE');
+    await page.getByRole('button', { name: 'ログイン', exact: true }).click();
+    await expect(page.getByText('回復コードが正しくないか、すでに使用されています')).toBeVisible();
     await expect(page).toHaveURL('/login');
   });
 
@@ -734,8 +734,8 @@ test.describe('回復のコード', () => {
   test('作り直すと前のものは無効。直近のログインが要る。コードは1回だけ見せる', async ({ page }) => {
     const { code, id } = await setUpPerson(page);
     await page.goto('/account#login');
-    await expect(page.getByText('作ってあります。もう見せられません')).toBeVisible();
-    await page.getByRole('button', { name: '回復のコードを作り直す' }).click();
+    await expect(page.getByText('作成済みです。再表示はできません')).toBeVisible();
+    await page.getByRole('button', { name: '回復コードを再作成' }).click();
     const next = (await page.locator('[data-recovery-code]').textContent())!;
     expect(next).not.toBe(code);
     expect(await d1(`SELECT code_hash FROM recovery_codes WHERE user_id = ${quote(id)}`)).toEqual([{ code_hash: await hashRecoveryCode(next) }]);
@@ -744,7 +744,7 @@ test.describe('回復のコード', () => {
 
     // 読み直すと、もう見えない
     await page.reload();
-    await expect(page.getByText('作ってあります。もう見せられません')).toBeVisible();
+    await expect(page.getByText('作成済みです。再表示はできません')).toBeVisible();
     await expect(page.locator('[data-recovery-code]')).toHaveCount(0);
     const account = await (await page.request.get('/api/account')).json();
     expect(JSON.stringify(account)).not.toContain(next);
@@ -754,7 +754,7 @@ test.describe('回復のコード', () => {
     const stale = await page.request.post('/api/account/recovery-code', { headers: { Origin: ownOrigin() } });
     expect(stale.status()).toBe(403);
     await page.reload();
-    await expect(page.getByRole('button', { name: '回復のコードを作り直す' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '回復コードを再作成' })).toHaveCount(0);
   });
 
   test('パスキーのない人は作れない', async () => {
@@ -770,10 +770,10 @@ test.describe('回復のコード', () => {
     await addAuthenticator(page);
     await page.goto('/signup');
     await page.getByLabel('ユーザー名').fill(newHandle('copier'));
-    await expect(page.getByText('使えます', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'パスキーを作る' }).click();
+    await expect(page.getByText('使用できます', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'パスキーを作成' }).click();
     const code = (await page.locator('[data-recovery-code]').textContent())!;
-    await page.getByRole('button', { name: 'コードをコピーする' }).click();
+    await page.getByRole('button', { name: 'コードをコピー' }).click();
     await expect(page.getByRole('button', { name: 'コピーしました' })).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
   });
@@ -786,25 +786,25 @@ test.describe('見た目', () => {
       await addAuthenticator(page);
       await page.goto('/login');
       await expect(page.getByRole('button', { name: 'パスキーでログイン' })).toBeVisible();
-      await page.getByRole('button', { name: '回復のコードで入る' }).click();
-      await expect(page.getByLabel('回復のコード')).toBeVisible();
+      await page.getByRole('button', { name: '回復コードを使用' }).click();
+      await expect(page.getByLabel('回復コード')).toBeVisible();
       expect(await runAxe(page)).toEqual([]);
       expect(await pageOverflow(page)).toBe(0);
 
       await page.goto('/signup');
       await page.getByLabel('ユーザー名').fill(newHandle(`axe${width}`));
-      await expect(page.getByText('使えます', { exact: true })).toBeVisible();
+      await expect(page.getByText('使用できます', { exact: true })).toBeVisible();
       expect(await runAxe(page)).toEqual([]);
       expect(await pageOverflow(page)).toBe(0);
 
-      await page.getByRole('button', { name: 'パスキーを作る' }).click();
+      await page.getByRole('button', { name: 'パスキーを作成' }).click();
       await expect(page.locator('[data-recovery-code]')).toBeVisible();
       expect(await runAxe(page)).toEqual([]);
       expect(await pageOverflow(page)).toBe(0);
 
       await page.goto('/account#login');
-      await expect(page.getByRole('button', { name: 'パスキーを足す' })).toBeVisible();
-      await page.getByRole('button', { name: '回復のコードを作り直す' }).click();
+      await expect(page.getByRole('button', { name: 'パスキーを追加' })).toBeVisible();
+      await page.getByRole('button', { name: '回復コードを再作成' }).click();
       await expect(page.locator('[data-recovery-code]')).toBeVisible();
       expect(await runAxe(page)).toEqual([]);
       expect(await pageOverflow(page)).toBe(0);

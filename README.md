@@ -1,55 +1,55 @@
 # Ludion
 
-[ludion.ai](https://ludion.ai) のサイトのコードです。
+[ludion.ai](https://ludion.ai) のサイトのソースコードです。
 
-Ludion はあなたのための電子の道具を AI が設計し、1個から作って届ける場になります。まだ準備中で、今のサイトは欲しい物を聞くところまでです。設計する側のプログラムは、ここには入っていません。
+Ludion は、お客様専用の電子機器を AI が設計し、1台から製作してお届けするサービスです。現在は提供開始に向けて準備中で、サイトでは製作のご要望を受け付けています。設計を行うプログラムは、このリポジトリには含まれていません。
 
-![4つのキーのキーボード。左は組んだ形、右は開いた形](docs/cover.webp)
+![4 キーのキーボード。左は組み立てた状態、右は分解した状態](docs/cover.webp)
 
-絵は設計のデータから描いたもので、実物の写真ではありません。
+設計データによる画像です。実物の写真ではありません。
 
-## 動かす
+## 実行方法
 
-Node.js 24 を使います。
+Node.js 24 を使用します。
 
 ```sh
 npm ci
 npm run dev   # http://localhost:5173
 ```
 
-開くと準備中のページが出ます。その先の画面も見たいときは、`.dev.vars` に `SITE_MODE="live"` と書いてください。ログインまで試すなら、GitHub か Google の OAuth の値も同じファイルに書きます（名前は `worker/env.ts`）。このファイルはコミットしません。
+起動すると、準備中のページが表示されます。サイト内の画面を表示するには、`.dev.vars` に `SITE_MODE="live"` を設定してください。ログインを確認する場合は、GitHub または Google の OAuth の値も同じファイルに設定してください（名前は `worker/env.ts` に記載しています）。このファイルはコミットしないでください。
 
-テストは Playwright で流します。初回だけブラウザを入れてください。
+テストは Playwright で実行します。初回のみ、ブラウザのインストールが必要です。
 
 ```sh
 npx playwright install --with-deps chromium webkit firefox
 npm test
 ```
 
-## 中身
+## 構成
 
-1つの Cloudflare Worker です。React の画面を Worker が HTML にして返し、ブラウザがその上に載ります。
+1つの Cloudflare Worker で動作します。React の画面を Worker が HTML として返し、ブラウザ側で React が引き継ぎます。
 
-| 場所 | 中身 |
+| 場所 | 内容 |
 | --- | --- |
-| `worker/` | Worker（Hono）。どの道をだれに開くかは `siteMode.ts` にあります |
-| `src/` | 画面（React、Tailwind CSS）。文は `copy.ts` と `copy.en.ts` |
-| `src/room/` | 物を立体で見せる部屋（three.js）。形のデータは `src/room/shapes/`、見本の中身は `src/sample/`。まだ公開していない物の例は、ここには入れていません（`src/examples/more.ts`） |
-| `migrations/` | D1 の表 |
-| `public/site/` | リンクを共有したときに出る絵 |
+| `worker/` | Worker（Hono）。各ページの公開範囲は `siteMode.ts` で定めています |
+| `src/` | 画面（React、Tailwind CSS）。文言は `copy.ts` と `copy.en.ts` |
+| `src/room/` | 製品を立体で表示する部分（three.js）。形状データは `src/room/shapes/`、見本の内容は `src/sample/`。未公開の製品の例は含まれていません（`src/examples/more.ts`） |
+| `migrations/` | D1 のテーブル定義 |
+| `public/site/` | リンクの共有時に表示する画像 |
 | `e2e/` | テスト |
-| `www-redirect/` | www.ludion.ai を ludion.ai へ送る、小さな Worker |
+| `www-redirect/` | www.ludion.ai を ludion.ai へ転送する Worker |
 
-2026年12月までは、UI の作品を集めて見せるサイトでした。`migrations/` の古い表は、そのころの名残で、退会した人のデータを消せるように残しています。
+2026年12月までは、UI 作品の公開サービスを提供していました。`migrations/` の以前のテーブルは、退会した利用者のデータを削除するために残しています。
 
 ## ライセンス
 
-[FSL-1.1-MIT](LICENSE.md)。読む、直す、自分で使うのは自由です。Ludion と競合するサービスに使うことだけを禁じ、各版は公開から2年で MIT になります。
+[FSL-1.1-MIT](LICENSE.md)。閲覧、改変、使用は自由です。禁止するのは、Ludion と競合するサービスでの使用のみです。各版は、公開から2年後に MIT ライセンスへ移行します。
 
-脆弱性を見つけたときは、Issue に書かずに [SECURITY.md](SECURITY.md) の手順で知らせてください。
+脆弱性を発見した場合は、Issue に記載せず、[SECURITY.md](SECURITY.md) の手順でご報告ください。
 
 ## English
 
-The source code of [ludion.ai](https://ludion.ai). You describe an electronic gadget you want, an AI designs it, and it is made and delivered, starting from a single unit. That is the plan; the site isn't open yet and for now only asks people what they want. The software that does the designing is not in this repository.
+The source code of [ludion.ai](https://ludion.ai). Ludion is a service in which AI designs an electronic device exclusively for each customer, and the device is produced from a single unit and delivered. It is currently in preparation for launch, and the site accepts production requests. The software that performs the design is not included in this repository.
 
-Licensed under [FSL-1.1-MIT](LICENSE.md): read it, change it, use it for anything except a competing service. Each version becomes MIT two years after release. Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
+Licensed under [FSL-1.1-MIT](LICENSE.md). Viewing, modification, and use are permitted, except for use in a competing service. Each version is converted to the MIT License two years after its release. Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).

@@ -296,9 +296,22 @@
   --side: min(106vw, 50dvh);
 }
 
+/* 見つける：物は、探す欄（下のふちが --bar）から、名前まで（下の文は --found から上に --found-h）の間に立つ。--front は、物の手前のふち */
+.room {
+  --bar: calc(126px + var(--above));
+  --found: calc(104px + var(--below));
+  --found-h: 151px;
+}
+
 [data-view='find'] .room-spot {
-  --y: calc(40dvh + 14px);
+  --roof: calc(var(--bar) + 12px);
+  --floor: calc(100dvh - var(--found) - var(--found-h) - 14px);
+  --mid: calc(40dvh + 14px);
   --side: min(102vw, 58dvh);
+  --front: 0.36;
+  --y: min(var(--mid), var(--floor) - var(--side) * var(--front));
+  /* 四角のうち、欄と文にかかる分（room/theatre.ts が読む） */
+  padding: max(0px, var(--roof) - var(--y) + var(--side) / 2) 0 max(0px, var(--y) + var(--side) / 2 - var(--floor));
 }
 
 [data-view='room'] .room-spot {
@@ -547,7 +560,7 @@
 }
 
 [data-view='find'] .room-say {
-  --say-y: calc(72px + var(--above));
+  --say-y: calc(var(--bar) - var(--say-h));
 }
 
 .room-say[inert] {
@@ -696,7 +709,7 @@
   pointer-events: auto;
 }
 
-.room-life[aria-pressed='true'] {
+[aria-pressed='true']:is(.room-life, .room-spread) {
   background: var(--ink);
   color: var(--on-ink);
 }
@@ -726,7 +739,6 @@
 .room-big {
   min-height: 1.16em;
   font-size: min(34px, 9vw);
-  font-variant-numeric: tabular-nums;
 }
 
 .room-sub {
@@ -735,6 +747,10 @@
   font-size: min(17px, 4.75vw);
   color: var(--ink-2);
   text-wrap: balance;
+}
+
+/* つまみを動かす間、数の幅で、字が左右にゆれないように（ふだんの文では、- の間が広くなるので使わない） */
+.room[data-act~='ruler'] :is(.room-big, .room-sub) {
   font-variant-numeric: tabular-nums;
 }
 
@@ -923,7 +939,7 @@
   padding: calc(14px + var(--above)) 12px calc(110px + var(--below));
 }
 
-.room-mine ul {
+.room-tiles {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px 0;
@@ -931,12 +947,12 @@
 }
 
 /* 少ない時は、大きく */
-.room-mine ul[data-few] {
+.room-tiles[data-few] {
   grid-template-columns: 1fr;
   gap: 4px 0;
 }
 
-.room-mine ul[data-few] canvas {
+.room-tiles[data-few] canvas {
   width: min(88%, 42dvh);
   margin: 0 auto;
 }
@@ -1023,6 +1039,34 @@
 
 /* ---- 見つける ---- */
 
+/* 並べて見る。題と欄の下を、くぐって流れる */
+.room-wall {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--head) + 6px) 12px calc(110px + var(--below));
+  -webkit-mask: linear-gradient(transparent calc(var(--head) - 26px), #000 calc(var(--head) + 2px));
+  mask: linear-gradient(transparent calc(var(--head) - 26px), #000 calc(var(--head) + 2px));
+  --head: calc(134px + var(--above));
+}
+
+.room-wall .room-tiles {
+  margin-top: 0;
+}
+
+.room-wall .room-tile {
+  animation: room-in 0.5s var(--ease) backwards;
+}
+
+.room-spread {
+  position: fixed;
+  z-index: 3;
+  right: 68px;
+  top: calc(12px + var(--above));
+  pointer-events: auto;
+}
+
 .room-find h1 {
   position: fixed;
   top: calc(14px + var(--above));
@@ -1032,7 +1076,7 @@
 
 .room-found {
   position: fixed;
-  inset: auto 0 calc(104px + var(--below));
+  inset: auto 0 var(--found);
   padding: 0 var(--edge);
   text-align: center;
   pointer-events: none;
@@ -1047,6 +1091,14 @@
   min-height: 1.45em;
   margin-top: 6px;
   color: var(--ink-2);
+}
+
+/* 長い名前は、2行で止める（全部は、物の部屋で読める） */
+.room-found :is(h2, h2 + p) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .room-found .room-maker {
@@ -1103,6 +1155,11 @@
 .room-found > .room-key {
   margin-top: 18px;
   pointer-events: auto;
+}
+
+/* 押す所がない時も、文は同じ高さに */
+.room-found > p:last-child {
+  margin-bottom: 68px;
 }
 
 /* ---- 知らせ ---- */
@@ -1292,6 +1349,29 @@
   margin-top: 14px;
   color: var(--ink-2);
   font-size: 13px;
+}
+
+/* 人に見せる絵 */
+.room-poster {
+  display: grid;
+  place-items: center;
+  width: min(100%, 46dvh);
+  aspect-ratio: 4 / 5;
+  margin: 4px auto 0;
+  overflow: hidden;
+  border-radius: 24px;
+  background: var(--color-site-bg);
+  box-shadow:
+    0 0 0 0.5px var(--line),
+    0 24px 60px -24px rgb(0 0 0 / 0.28);
+}
+
+.room-poster img {
+  display: block;
+  width: 100%;
+  animation: room-in 0.5s var(--ease);
+  /* 長く押すと、端末のメニューで保存できる */
+  -webkit-touch-callout: default;
 }
 
 /* 見つけるに出す紙：名前と1行は、買う人に見える所で、そのまま直す */
@@ -1571,11 +1651,11 @@
   text-align: left;
 }
 
-:is(a, button).room-row {
+:is(a, button, summary).room-row {
   transition: opacity 0.2s;
 }
 
-:is(a, button).room-row:active {
+:is(a, button, summary).room-row:active {
   opacity: 0.45;
 }
 
@@ -1919,8 +1999,27 @@
   gap: 8px min(22px, 3.6vw);
 }
 
-.room-page nav:has(> .room-row) {
+.room-page nav:has(> .room-row),
+.room-fold {
   border-bottom: 0.5px solid var(--line);
+}
+
+/* 押すとひらく行 */
+.room-fold > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.room-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.room-fold > summary > svg {
+  transition: transform 0.3s var(--ease);
+}
+
+.room-fold[open] > summary > svg {
+  transform: rotate(90deg);
 }
 
 /* ---- ふつうの部品：ページと、自分の紙 ---- */
@@ -2017,14 +2116,11 @@ button.room-only-read:focus-visible {
   .room {
     --title-y: 50dvh;
     --words: 276px;
+    --found: calc(88px + var(--below));
   }
 
   .room[data-act='ruler key'] {
     --words: 322px;
-  }
-
-  .room-found {
-    bottom: calc(88px + var(--below));
   }
 }
 
@@ -2039,6 +2135,9 @@ button.room-only-read:focus-visible {
     --title-y: 55dvh;
     --title: clamp(32px, min(4.6vw, 9vh), 72px);
     --title-gap: 40px;
+    --bar: 72px;
+    --found: 7dvh;
+    --found-h: 170px;
   }
 
   .room-spot {
@@ -2046,8 +2145,10 @@ button.room-only-read:focus-visible {
   }
 
   [data-view='find'] .room-spot {
-    --y: 47dvh;
-    --side: 74dvh;
+    --roof: max(var(--bar) + 12px, 16dvh);
+    --mid: 47dvh;
+    --side: min(74dvh, 102vw);
+    --front: 0.31;
   }
 
   [data-view='room'] .room-spot {
@@ -2122,7 +2223,7 @@ button.room-only-read:focus-visible {
   }
 
   .room-tabs a::after,
-  .room-life::after {
+  :is(.room-life, .room-spread)::after {
     content: attr(aria-label);
     position: absolute;
     left: calc(100% + 16px);
@@ -2145,13 +2246,13 @@ button.room-only-read:focus-visible {
     color: var(--ink);
   }
 
-  .room-life::after {
+  :is(.room-life, .room-spread)::after {
     left: auto;
     right: calc(100% + 12px);
     transform: translateX(6px);
   }
 
-  :is(.room-tabs a, .room-life):is(:hover, :focus-visible)::after {
+  :is(.room-tabs a, .room-life, .room-spread):is(:hover, :focus-visible)::after {
     opacity: 1;
     transform: none;
   }
@@ -2246,18 +2347,28 @@ button.room-only-read:focus-visible {
     font-size: 48px;
   }
 
-  .room-mine ul {
+  .room-tiles {
     grid-template-columns: repeat(4, 1fr);
     gap: 30px 0;
     margin-top: 26px;
   }
 
-  .room-mine ul[data-few] {
+  .room-tiles[data-few] {
     grid-template-columns: repeat(auto-fit, minmax(300px, 400px));
   }
 
-  .room-mine ul[data-few] canvas {
+  .room-tiles[data-few] canvas {
     width: 100%;
+  }
+
+  .room-wall {
+    padding: calc(var(--head) + 10px) max(120px, calc(50vw - 540px)) 60px;
+    --head: 176px;
+  }
+
+  .room-spread {
+    right: 84px;
+    top: 26px;
   }
 
   .room-tile span {
@@ -2271,10 +2382,6 @@ button.room-only-read:focus-visible {
   .room-find h1 {
     left: max(120px, calc(50vw - 540px));
     top: 96px;
-  }
-
-  .room-found {
-    bottom: 7dvh;
   }
 
   .room-found h2 {
@@ -2349,10 +2456,27 @@ button.room-only-read:focus-visible {
   }
 }
 
+/* 低い画面では、物に重ならないように、1行で止める */
+@media (max-height: 780px) {
+  .room-found h2 + p {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-height: 700px) {
+  .room-found :is(h2, h2 + p) {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
 /* 背の低いスマホ */
 @media (max-height: 600px) and (max-aspect-ratio: 5/4) {
   [data-view='find'] .room-spot {
-    --y: calc(38dvh + 10px);
+    --mid: calc(38dvh + 10px);
     --side: min(94vw, 50dvh);
   }
 }
@@ -2362,6 +2486,9 @@ button.room-only-read:focus-visible {
   .room {
     --title-y: 46dvh;
     --title-gap: 16px;
+    --bar: 62px;
+    --found: 16px;
+    --found-h: 128px;
   }
 
   [data-view='home'] .room-spot {
@@ -2371,6 +2498,7 @@ button.room-only-read:focus-visible {
 
   .room-top,
   .room-life,
+  .room-spread,
   .room-at-home {
     top: 14px;
   }
@@ -2386,7 +2514,7 @@ button.room-only-read:focus-visible {
   }
 
   [data-view='find'] .room-spot {
-    --y: 39dvh;
+    --mid: 39dvh;
     --side: 62dvh;
   }
 
@@ -2406,10 +2534,6 @@ button.room-only-read:focus-visible {
     top: 20px;
   }
 
-  .room-found {
-    bottom: 16px;
-  }
-
   .room-found h2 {
     font-size: 22px;
   }
@@ -2427,8 +2551,16 @@ button.room-only-read:focus-visible {
     min-height: 44px;
   }
 
-  .room-mine ul {
+  .room-found > p:last-child {
+    margin-bottom: 54px;
+  }
+
+  .room-tiles {
     margin-top: 6px;
+  }
+
+  .room-wall {
+    --head: 76px;
   }
 
   .room-big {

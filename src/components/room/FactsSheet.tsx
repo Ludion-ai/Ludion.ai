@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useCopy } from '../../hooks/useCopy';
 import { room } from '../../room/room';
-import type { Deed, Facts } from '../../room/thing';
+import { isShowable, type Deed, type Facts, type Thing } from '../../room/thing';
 import { Sheet } from './Sheet';
 import { useScreen } from './useRoom';
 
@@ -46,17 +46,34 @@ function Deeds({ deeds }: { deeds: readonly Deed[] }) {
   );
 }
 
+/** どの物にもある、する事。立体を出せない端末では、絵も作れない */
+const common = (thing: Thing, staged: boolean, label: string): Deed[] =>
+  staged && isShowable(thing)
+    ? [
+        {
+          key: 'show',
+          label,
+          run: () => {
+            room.sheet('show');
+            return null;
+          },
+        },
+      ]
+    : [];
+
 /** くわしく：確かな数と、まだの事。 */
 export function FactsSheet() {
-  const { thing, sheet, lines } = useScreen();
-  const { more } = useCopy().room;
+  const { thing, sheet, lines, staged } = useScreen();
+  const { more, show } = useCopy().room;
   const open = sheet === 'facts';
-  const [paper, setPaper] = useState<{ title: string; facts: Facts } | null>(null);
+  const [paper, setPaper] = useState<{ title: string; facts: Facts; deeds: readonly Deed[] } | null>(null);
 
   useEffect(() => {
-    // 返事が後から届いたら（lines が変わる）、中身も替える
-    if (open && thing?.host.facts) setPaper({ title: thing.title === undefined ? thing.words : thing.name, facts: thing.host.facts(thing) });
-  }, [open, thing, lines]);
+    // 返事や立体が後から届いたら（lines、staged が変わる）、中身も替える
+    if (!open || !thing?.host.facts) return;
+    const facts = thing.host.facts(thing);
+    setPaper({ title: thing.title === undefined ? thing.words : thing.name, facts, deeds: [...common(thing, staged, show.title), ...(facts.deeds ?? [])] });
+  }, [open, thing, lines, staged, show]);
 
   return (
     <Sheet label={more} open={open && paper !== null} onClose={() => room.sheet(null)} className="room-facts">
@@ -79,7 +96,7 @@ export function FactsSheet() {
               <p>{text}</p>
             </section>
           ))}
-          {paper.facts.deeds && paper.facts.deeds.length > 0 && <Deeds key={paper.title} deeds={paper.facts.deeds} />}
+          {paper.deeds.length > 0 && <Deeds key={paper.title} deeds={paper.deeds} />}
         </>
       )}
     </Sheet>

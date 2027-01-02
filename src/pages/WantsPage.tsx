@@ -7,8 +7,8 @@ const WHITE_BUTTON = 'inline-flex h-11 items-center justify-center rounded-contr
 
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; wants: WantRow[]; total: number };
 
-/** 運営の返事を書く欄。置けたら「置きました」と出す。 */
-function ReplyBox({ id, initial }: { id: string; initial: string }) {
+/** 運営の返事を書く欄。置けたら「置きました」と出す。focus：開いた時に、そのまま書けるように */
+function ReplyBox({ id, initial, focus }: { id: string; initial: string; focus: boolean }) {
   const text = useCopy().wants.reply;
   const field = useId();
   const [value, setValue] = useState(initial);
@@ -27,6 +27,7 @@ function ReplyBox({ id, initial }: { id: string; initial: string }) {
       </label>
       <textarea
         id={field}
+        autoFocus={focus}
         value={value}
         maxLength={REPLY_MAX}
         rows={3}
@@ -60,6 +61,8 @@ export function WantsPage() {
   const copy = useCopy();
   const text = copy.wants;
   const [state, setState] = useState<State>({ status: 'loading' });
+  /** 返事を書く欄を、開いた物 */
+  const [writing, setWriting] = useState<string | null>(null);
   useResetTitle();
 
   useEffect(() => {
@@ -134,19 +137,34 @@ export function WantsPage() {
                     <dd>{row.lang}</dd>
                   </div>
                 </dl>
-                {/* 進み具合。変えると、送った本人のハブにそのまま出る。だれが送ったかは、ここには出ない */}
-                <label className="mt-3 flex items-center gap-2 text-small text-site-fg-2">
-                  {text.columns.status}
-                  <select data-want-status value={row.status} onChange={(event) => void setStatus(row.id, event.target.value as WantStatus)} className="h-11 rounded-control border border-site-line-2 bg-site-bg px-3 text-input text-site-fg">
+                <div className="mt-3 flex items-center justify-between gap-3">
+                  {/* 進み具合。変えると、送った本人のハブにそのまま出る。だれが送ったかは、ここには出ない */}
+                  <select
+                    data-want-status
+                    aria-label={text.columns.status}
+                    value={row.status}
+                    onChange={(event) => void setStatus(row.id, event.target.value as WantStatus)}
+                    className="h-11 rounded-control border border-site-line-2 bg-site-bg px-3 text-input text-site-fg"
+                  >
                     {WANT_STATUSES.map((status) => (
                       <option key={status} value={status}>
                         {copy.room.wants.states[status]}
                       </option>
                     ))}
                   </select>
-                </label>
-                {/* 返事。本人の「頼んだ物」のページにだけ出る。アカウントに結んでいない物には、出す先がない */}
-                {row.linked ? <ReplyBox id={row.id} initial={row.reply ?? ''} /> : <p data-want-unlinked className="mt-3 text-small text-site-fg-2">{text.reply.unlinked}</p>}
+                  {/* 返事。本人の「頼んだ物」のページにだけ出る。アカウントに結んでいない物には、出す先がない */}
+                  {!row.linked && (
+                    <p data-want-unlinked className="text-small text-site-fg-2">
+                      {text.reply.nowhere}
+                    </p>
+                  )}
+                  {row.linked && !row.reply && writing !== row.id && (
+                    <button type="button" onClick={() => setWriting(row.id)} className={WHITE_BUTTON}>
+                      {text.reply.open}
+                    </button>
+                  )}
+                </div>
+                {row.linked && (row.reply || writing === row.id) && <ReplyBox id={row.id} initial={row.reply ?? ''} focus={writing === row.id} />}
               </li>
             ))}
           </ul>

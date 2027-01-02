@@ -276,6 +276,8 @@ export const copy = {
     },
     /** 運営の返事。本人の「頼んだ物」のページにだけ出る */
     reply: {
+      open: '返事を書く',
+      nowhere: '返事の出し先なし',
       label: '返事',
       hint: '本人の「頼んだ物」のページにだけ出ます。空にして置くと、消えます。',
       save: '返事を置く',
@@ -329,10 +331,13 @@ export const copy = {
       description: 'Ludion が設計した物です。',
       title: '見つける',
       label: '探す物',
-      hint: '探す',
+      /** 欄に、かわるがわる見せる例。広さでも探せる（room/search.ts） */
+      hints: ['探す', '5 cm の所に入る物'] as readonly string[],
       go: '探す',
       clear: '消す',
       see: '見る',
+      /** 1つずつでなく、絵で並べる */
+      spread: '並べて見る',
       none: 'まだ、ありません。',
       make: 'これを作る',
       // 名前が英字で終わる時だけ、間を空ける
@@ -340,6 +345,17 @@ export const copy = {
       more: (maker: string) => `${maker}${/[!-~]$/.test(maker) ? ' ' : ''}が設計した物だけを見る`,
       last: '前の物',
       next: '次の物',
+    },
+    /** 1枚の絵にして、送る紙 */
+    show: {
+      title: '人に見せる',
+      picture: (name: string) => `${name}の絵`,
+      note: '設計の形です。実物の写真ではありません。',
+      sample: '見本です。実物の写真ではありません。',
+      send: '送る',
+      save: '保存する',
+      done: '保存しました',
+      failed: '絵を作れませんでした。',
     },
     /** 見せている物（作られた物、商品） */
     shown: {
@@ -464,6 +480,7 @@ export const copy = {
       tagline: 'ひとこと',
       body: '説明',
       price: '目安の値段（円）',
+      english: '英語の文',
       nameEn: '名前（英語）',
       taglineEn: 'ひとこと（英語）',
       bodyEn: '説明（英語）',

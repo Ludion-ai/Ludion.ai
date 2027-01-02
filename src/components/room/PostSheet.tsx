@@ -10,7 +10,7 @@ import { wait } from './wait';
 
 /** 見つけるに出す紙。買う人に見える形のまま、名前と1行を、その場で直す。 */
 export function PostSheet() {
-  const { thing, sheet } = useScreen();
+  const { thing, sheet, staged } = useScreen();
   const { close } = useCopy().room;
   const id = useId();
   const picture = useRef<HTMLCanvasElement>(null);
@@ -30,8 +30,8 @@ export function PostSheet() {
   }, [open, thing]);
 
   useEffect(() => {
-    if (open && paper && picture.current) room.theatre?.portrait(paper.thing, picture.current);
-  }, [open, paper]);
+    if (open && paper && picture.current) void room.theatre?.portrait(paper.thing, picture.current);
+  }, [open, paper, staged]);
 
   const post = async () => {
     if (!paper || done || !name.trim()) return;

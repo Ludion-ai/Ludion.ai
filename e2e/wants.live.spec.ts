@@ -256,13 +256,18 @@ test.describe('頼んだ物の持ち主', () => {
     await page.goto('/admin/wants');
     const row = page.locator('[data-want-row]', { hasText: want });
     const answer = mark('画面からの返事');
-    await row.getByLabel(copy.wants.reply.label).fill(answer);
+    await row.getByRole('button', { name: copy.wants.reply.open }).click();
+    await expect(row.getByLabel(copy.wants.reply.label)).toBeFocused();
+    await page.keyboard.type(answer);
     await row.getByRole('button', { name: copy.wants.reply.save }).click();
     await expect(row.getByRole('status')).toHaveText(copy.wants.reply.saved);
     expect((await detail(member, id)).want!.reply).toBe(answer);
     const looseRow = page.locator('[data-want-row]', { hasText: loose });
     await expect(looseRow.locator('[data-want-unlinked]')).toBeVisible();
-    await expect(looseRow.locator('[data-want-reply]')).toHaveCount(0);
+    await expect(looseRow.getByRole('button', { name: copy.wants.reply.open })).toHaveCount(0);
+    // もう返事を書いた物は、開くと、その返事が見える
+    await page.reload();
+    await expect(row.getByLabel(copy.wants.reply.label)).toHaveValue(answer);
     await clear(member);
     d1(`DELETE FROM wants WHERE want = ${quote(loose)}`);
   });
@@ -274,6 +279,7 @@ test.describe('頼んだ物の持ち主', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInOperator(page);
     await page.goto('/admin/wants', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: copy.wants.reply.open }).first().click();
     await expect(page.locator('[data-want-reply]').first()).toBeVisible();
     await checkScreen(page, '運営の欲しい物');
     await clear(member);

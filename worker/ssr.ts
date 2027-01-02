@@ -112,12 +112,16 @@ function headTags({ title, description, image, path }: PageHead, locale: Locale)
 
 /**
  * 中の画面だけの頭。
+ * - 印と、ホーム画面に置いた時の姿。置くと、ブラウザの枠なしで開く
  * - ページを読み直して移る時も、にじんで替わる（View Transitions。効かないブラウザでは何も起きない）。動きを減らす設定では頼まない
- * - 部屋の明かりを消している人には、はじめの1枚から暗く描く。この端末だけの選びなので、ブラウザの側で読む（src/room/lamp.ts の isDark と同じ）
+ * - 部屋の明かりを消している人には、はじめの1枚から暗く描く。この端末だけの選びなので、ブラウザの側で読む（src/room/lamp.ts の isDark と dress と同じ）
  */
 const INSIDE_HEAD =
+  '<link rel="icon" href="/site/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/site/icon-180.png"><link rel="manifest" href="/site/app.webmanifest">' +
   '<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>' +
-  "<script>try{var l=localStorage.getItem('ld-lamp');if(l==='off'||l==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.setAttribute('data-night','')}catch(e){}</script>";
+  "<script>try{var l=localStorage.getItem('ld-lamp');if(l==='off'||l==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches){document.documentElement.setAttribute('data-night','');document.querySelector('meta[name=\"theme-color\"]').content='#000000'}}catch(e){}</script>";
+/** ブラウザの枠の色。INSIDE_HEAD は、この色を書きかえるので、すぐ後ろに置く */
+const THEME = /<meta name="theme-color"[^>]*>/;
 /** 中の画面は、切り欠きと角の丸い所まで使う（よけるのは room.css の --above と --below） */
 const VIEWPORT = 'width=device-width, initial-scale=1';
 const INSIDE_VIEWPORT = `${VIEWPORT}, viewport-fit=cover`;
@@ -145,7 +149,7 @@ export async function renderDocument(c: Context<{ Bindings: Env }>, { page = nul
   const marks = `data-site="${site}" lang="${locale}"`;
   const withTitle = pageHead ? laterLoads(head, site, locale).replace(TITLE, () => headTags(pageHead, locale)) : laterLoads(head, site, locale);
   const marked = withTitle.replace('<html lang="ja">', `<html ${marks}>`);
-  const documentHead = site === 'inside' ? marked.replace('<head>', () => `<head>${INSIDE_HEAD}`).replace(VIEWPORT, INSIDE_VIEWPORT) : marked;
+  const documentHead = site === 'inside' ? marked.replace(THEME, (theme) => theme + INSIDE_HEAD).replace(VIEWPORT, INSIDE_VIEWPORT) : marked;
 
   const app = await renderApp({ location: url.pathname + url.search, page, site });
   const data = page ? `<script type="application/json" id="ld-page">${embedJson(page)}</script>` : '';

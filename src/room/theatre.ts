@@ -6,10 +6,12 @@ import type { Actor } from './stage/actor';
 import { Blob } from './stage/blob';
 import { Box } from './stage/box';
 import { Card, CARD } from './stage/card';
+import { type Free, Nook, SQUARE } from './stage/nook';
 import { clamp, Spring } from './stage/spring';
 import { Stage } from './stage/stage';
 import { isDark, onLamp } from './lamp';
 import { pixelsPerMm } from './life';
+import type { Space } from './search';
 import { isOrdered, type Reply, type Shape, type Thing } from './thing';
 
 /** PC の形になる境（room.css と同じ） */
@@ -26,11 +28,23 @@ const LID_OPENS = 22;
 const CARD_GAP = 16;
 /** 部屋の明かりを消した時の、夜の深さ。物の上の、小さい明かりは残る（全部を消すと 1） */
 const DUSK = 0.55;
+/** マウスが画面のふちにある時に、見る人の頭が動く分（度） */
+const LEAN = { side: 7, up: 3.5 } as const;
 
 /** 向きの差を、近い方の回り方に直す（-180〜180 度） */
 const near = (turn: number): number => turn - Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
 
 const halfOf = ({ size }: Thing): number => Math.max(size[0], size[1]) * 0.62;
+
+/** 置く場所の箱に、そろえた向き。箱に入る向きのうち、いつもの向きにいちばん近い物 */
+function squared(usual: number, { size: [width, depth] }: Thing, [w, d]: Space): number {
+  const ways = [0, 1, 2, 3].filter((quarter) => (quarter % 2 ? depth <= w && width <= d : width <= w && depth <= d));
+  const turns = ways.map((quarter) => near(SQUARE + (quarter * Math.PI) / 2 - usual));
+  return usual + (turns.sort((a, b) => Math.abs(a) - Math.abs(b))[0] ?? 0);
+}
+
+/** 白い箱で見せる物：届いた箱、送った物、形のない商品 */
+const isBoxed = ({ phase, shape }: Thing): boolean => phase === 'box' || phase === 'sent' || (phase === 'shown' && !shape);
 
 /** 絵の点の数（画面の細かさに合わせる） */
 const sharpness = (canvas: HTMLCanvasElement): number => Math.round(Math.min(640, canvas.clientWidth * Math.min(3, window.devicePixelRatio)) || 320);
@@ -65,6 +79,7 @@ export class Theatre implements Side {
   private readonly blob = new Blob();
   private readonly box = new Box();
   private readonly card = new Card();
+  private readonly nook = new Nook();
   private readonly cast = new Map<string, Actor | null>();
   private readonly loading = new Map<string, Promise<Actor | null>>();
   private readonly boxes = new Map<string, Box>();
@@ -73,6 +88,7 @@ export class Theatre implements Side {
   private thing: Thing | null = null;
   private timers: { left: number; run: () => void }[] = [];
   private spot = { cx: 0, cy: 0, s: 1 };
+  private free: Free = { up: 0.5, down: 0.5 };
   /** 手で変えた、見る高さ（度）と、寄り */
   private readonly tilt = new Spring(0, 90, 19);
   private readonly near = new Spring(1, 120, 20);
@@ -94,6 +110,9 @@ export class Theatre implements Side {
   private readonly rowGap = new Spring(1, 60, 15);
   /** 部屋で回した向きが、台の正面へ戻る */
   private readonly rowTurn = new Spring(0, 60, 15);
+  /** 探している置き場所の広さ。物が、その箱の向きにそろう分（0〜1） */
+  private space: Space | null = null;
+  private readonly rowSquare = new Spring(0, 60, 15);
   private line: readonly Thing[] = [];
   private places: number[] = [];
   private rowAt = -1;
@@ -103,11 +122,16 @@ export class Theatre implements Side {
 
   private painting = 0;
   private homing: Thing | null = null;
+  /** 今、台から、並んだ絵へ移る所か */
+  private spreading = false;
 
   private grab: Grab | null = null;
   private readonly fingers = new Map<number, { x: number; y: number }>();
   private pinch: { gap: number; near: number } | null = null;
   private glanceOff = 0;
+
+  /** 買う紙と出す紙の絵に、今、出す物 */
+  private readonly sitters = new WeakMap<HTMLCanvasElement, Thing>();
 
   /** この部屋だけ、全部の明かりを消しているか */
   private out = false;
@@ -125,7 +149,8 @@ export class Theatre implements Side {
     canvas.addEventListener('pointerup', this.up);
     canvas.addEventListener('pointercancel', this.up);
     canvas.addEventListener('wheel', this.wheel, { passive: false });
-    room.theatre = this;
+    window.addEventListener('pointermove', this.peek);
+    document.documentElement.addEventListener('pointerleave', this.unpeek);
     this.light(true);
     this.leaveLamp = onLamp(() => {
       this.light();
@@ -133,7 +158,7 @@ export class Theatre implements Side {
     });
     void this.stage.warm(this.blob).catch(() => undefined);
     void this.stage.warm(this.box).catch(() => undefined);
-    room.restage();
+    room.stand(this);
   }
 
   dispose(): void {
@@ -143,7 +168,9 @@ export class Theatre implements Side {
     canvas.removeEventListener('pointerup', this.up);
     canvas.removeEventListener('pointercancel', this.up);
     canvas.removeEventListener('wheel', this.wheel);
-    if (this.room.theatre === this) this.room.theatre = null;
+    window.removeEventListener('pointermove', this.peek);
+    document.documentElement.removeEventListener('pointerleave', this.unpeek);
+    if (this.room.theatre === this) this.room.stand(null);
     this.leaveLamp();
     this.stage.dispose();
   }
@@ -173,6 +200,11 @@ export class Theatre implements Side {
     return found;
   }
 
+  /** その物の役者。まだなら、読んで待つ */
+  private async summon({ shape }: Thing): Promise<Actor> {
+    return (shape && (await this.load(shape))) ?? this.blob;
+  }
+
   /** 台に立つ役者。まだ読んでいなければ null */
   private actorOf({ shape }: Thing): Actor | null {
     if (!shape) return this.blob;
@@ -192,8 +224,7 @@ export class Theatre implements Side {
   // ---- 画面のどこに
 
   private fitToPage(): void {
-    const rect = this.place.getBoundingClientRect();
-    this.spot = { cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2, s: Math.max(1, Math.min(rect.width, rect.height)) };
+    this.measure();
     if (!this.view) return;
     this.stage.frame(this.spot, true);
     this.look(true);
@@ -202,7 +233,10 @@ export class Theatre implements Side {
   /** 画面が変わった後に、置き場を読み直す（CSS が替わった後） */
   private measure(): void {
     const rect = this.place.getBoundingClientRect();
-    this.spot = { cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2, s: Math.max(1, Math.min(rect.width, rect.height)) };
+    const s = Math.max(1, Math.min(rect.width, rect.height));
+    this.spot = { cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2, s };
+    const { paddingTop, paddingBottom } = getComputedStyle(this.place);
+    this.free = { up: 0.5 - parseFloat(paddingTop) / s, down: 0.5 - parseFloat(paddingBottom) / s };
   }
 
   /** 部屋で、写し方を決める役者。形が見えてくるまでは、しずくに合わせる（小さい物の時に、しずくが画面からはみ出さないように） */
@@ -229,7 +263,8 @@ export class Theatre implements Side {
       const { el, span, at } = actor.view;
       this.stage.frame({ ...this.spot, el, span: span * 1.04, at }, jump);
     } else if (this.view === 'find') {
-      this.stage.frame({ ...this.spot, el: TABLE.el, span: (this.wide.matches ? TABLE.wide : TABLE.narrow) / this.near.x, at: TABLE.at }, jump);
+      const { span, at } = this.nook.lens({ span: this.wide.matches ? TABLE.wide : TABLE.narrow, at: TABLE.at }, this.free);
+      this.stage.frame({ ...this.spot, el: TABLE.el, span: span / this.near.x, at }, jump);
     }
   }
 
@@ -250,6 +285,7 @@ export class Theatre implements Side {
   life(on: boolean): void {
     this.near.set(1);
     this.tilt.set(0);
+    this.unpeek();
     const scale = on ? pixelsPerMm() : 0;
     this.scale = scale;
     if (on && !scale) {
@@ -277,13 +313,13 @@ export class Theatre implements Side {
   // ---- 画面を変える
 
   show(view: ViewName, last: { view: ViewName; thing: Thing | null }): void {
-    const from = view === 'find' && last.view === 'room' && last.thing ? this.actorOf(last.thing) : null;
+    this.view = view;
+    const from = view === 'find' && !this.tiled && last.view === 'room' && last.thing ? this.actorOf(last.thing) : null;
     this.arriving = from && this.stage.actors.has(from) ? from : null;
     this.clear();
-    this.view = view;
     this.thing = null;
     this.measure();
-    if (view === 'mine') {
+    if (this.tiled) {
       this.homing = last.thing;
       // 部屋にいた物は、自分の絵の所へ戻るまで、台に残す
       if (!last.thing) this.stage.put();
@@ -298,6 +334,7 @@ export class Theatre implements Side {
     this.flying = false;
     this.leaving = false;
     this.homing = null;
+    this.spreading = false;
     this.typing = false;
     this.slide.set(0, true);
     this.tilt.set(0, true);
@@ -306,6 +343,7 @@ export class Theatre implements Side {
     this.scale = 0;
     this.beside.set(0, true);
     this.stage.remove(this.card);
+    this.nook.hold(null, true);
     this.night(false);
     for (const actor of this.stage.actors) {
       actor.group.visible = true;
@@ -611,6 +649,21 @@ export class Theatre implements Side {
 
   // ---- 一覧の絵：手元にある物は本物、作っている物は半分、まだの物は透けている
 
+  /** 絵の一覧を出している画面か（わたしの物、並べて見ている時の 見つける） */
+  private get tiled(): boolean {
+    return this.view === 'mine' || (this.view === 'find' && this.room.snapshot().wall);
+  }
+
+  spread(found: Thing | null): void {
+    const lead = found && this.rowActor(found);
+    const here = lead !== null && this.stage.actors.has(lead);
+    this.stage.put(...(here ? [lead] : []));
+    this.clear();
+    this.spreading = here;
+    this.homing = here ? found : null;
+    this.repaint();
+  }
+
   /** 手を出していない時の、その物の姿 */
   private still(thing: Thing, actor: Actor): void {
     this.reset(thing, actor);
@@ -623,28 +676,30 @@ export class Theatre implements Side {
   }
 
   private async paint(thing: Thing, canvas: HTMLCanvasElement): Promise<void> {
-    const actor = thing.shape ? ((await this.load(thing.shape)) ?? this.blob) : this.blob;
-    if (this.view !== 'mine' || !canvas.isConnected) return;
+    const actor = await this.summon(thing);
+    if (!this.tiled || !canvas.isConnected) return;
     const pixels = sharpness(canvas);
-    const boxed = thing.phase === 'box' || thing.phase === 'sent';
-    let picture: HTMLCanvasElement;
-    if (boxed) {
+    if (isBoxed(thing)) {
       this.box.hold(thing.size);
       this.box.close();
       this.box.update(0.001);
-      picture = this.stage.snap(this.box, pixels);
-    } else {
-      this.still(thing, actor);
-      actor.night = this.stage.still;
-      actor.update(0.001, this.stage.time);
-      picture = this.stage.snap(actor, pixels, thing.phase === 'here' ? 1 : 0.5);
+      copyTo(canvas, this.stage.snap(this.box, pixels));
+      return;
     }
-    copyTo(canvas, picture);
+    this.still(thing, actor);
+    actor.night = this.stage.still;
+    actor.photo(() => {
+      actor.update(0.001, this.stage.time);
+      copyTo(canvas, this.stage.snap(actor, pixels, { shade: thing.phase === 'here' || thing.phase === 'shown' ? 1 : 0.5 }));
+    });
   }
 
-  portrait(thing: Thing, canvas: HTMLCanvasElement): void {
-    const actor = this.actorOf(thing);
-    if (!actor) return;
+  async portrait(thing: Thing, canvas: HTMLCanvasElement): Promise<void> {
+    // 形を待つ間に、前の物の絵を残さない。別の物に替わっていたら、描かない
+    this.sitters.set(canvas, thing);
+    canvas.width = 0;
+    const actor = await this.summon(thing);
+    if (this.sitters.get(canvas) !== thing || !canvas.isConnected) return;
     // 台の上の姿は、撮った後に戻す
     const { yaw, open } = actor;
     const kept = [yaw.x, open.x, open.to] as const;
@@ -660,6 +715,16 @@ export class Theatre implements Side {
     this.stage.dirty = true;
   }
 
+  async shoot(thing: Thing, canvas: HTMLCanvasElement, pixels: number): Promise<void> {
+    const actor = await this.summon(thing);
+    if (actor === this.blob) throw new Error('形を読めない');
+    actor.photo(() => {
+      actor.update(0.001, this.stage.time);
+      copyTo(canvas, this.stage.snap(actor, pixels, { night: this.stage.night.x, up: this.tilt.x }));
+    });
+    this.stage.dirty = true;
+  }
+
   /** 一覧の絵を、描き直す（絵の数が変わった、段が進んだ） */
   repaint(): void {
     cancelAnimationFrame(this.painting);
@@ -668,20 +733,20 @@ export class Theatre implements Side {
 
   private async paintAll(): Promise<void> {
     const tiles = [...this.room.tiles];
-    if (this.view !== 'mine' || (tiles.length === 0 && !this.homing)) return;
+    if (!this.tiled || (tiles.length === 0 && !this.homing)) return;
     const { homing } = this;
     for (const [thing, canvas] of tiles) await this.paint(thing, canvas);
-    if (this.view !== 'mine' || this.homing !== homing) return;
+    if (!this.tiled || this.homing !== homing) return;
     this.homing = null;
     const canvas = homing ? this.room.tiles.get(homing) : undefined;
-    if (!homing || !canvas || this.calm.matches || homing.phase === 'box' || homing.phase === 'sent') {
+    if (!homing || !canvas || this.calm.matches || isBoxed(homing)) {
       this.stage.put();
       return;
     }
     this.flyHome(homing, canvas);
   }
 
-  /** 部屋にあった物が、自分の絵の所へ戻る */
+  /** 部屋や台にあった物が、自分の絵の所へ戻る */
   private flyHome(thing: Thing, canvas: HTMLCanvasElement): void {
     const actor = this.actorOf(thing);
     if (!actor) return;
@@ -690,8 +755,9 @@ export class Theatre implements Side {
     this.stage.put(actor);
     this.flying = true;
     const { el, span, at } = actor.framing();
-    this.stage.frame({ cx: window.innerWidth / 2, cy: window.innerHeight * 0.4, s: Math.min(window.innerWidth, window.innerHeight) * 0.8, el, span, at }, true);
-    this.stage.frame({ cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2, s: rect.width });
+    if (this.spreading) this.spreading = false;
+    else this.stage.frame({ cx: window.innerWidth / 2, cy: window.innerHeight * 0.4, s: Math.min(window.innerWidth, window.innerHeight) * 0.8, el, span, at }, true);
+    this.stage.frame({ cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2, s: rect.width, el, span, at });
     canvas.style.visibility = 'hidden';
     this.after(0.6, () => {
       canvas.style.visibility = '';
@@ -714,30 +780,34 @@ export class Theatre implements Side {
     return box;
   }
 
-  row(things: readonly Thing[], at: number): void {
+  row(things: readonly Thing[], at: number, from: Rect | null, space: Space | null): void {
     this.view = 'find';
     this.measure();
     this.line = things;
+    this.space = space;
+    this.nook.hold(space, this.calm.matches);
+    this.rowSquare.set(this.nook.fade.to, this.calm.matches);
+    // となりの物は、箱の外に立つ
+    const halves = things.map((thing) => Math.max(halfOf(thing), this.nook.across / 2));
     this.places = [];
-    things.forEach((thing, index) => {
-      const last = things[index - 1];
-      this.places.push(last ? this.places[index - 1] + halfOf(last) + halfOf(thing) + GAP : 0);
-    });
+    halves.forEach((half, index) => this.places.push(index > 0 ? this.places[index - 1] + halves[index - 1] + half + GAP : 0));
     this.rowAt = -1;
     this.rowX.set(Math.max(0, at), true);
     this.rowGap.set(1, true);
     this.rowTurn.set(0, true);
-    // 部屋にいた物は、その場で小さくなって台に戻り、ほかの物が左右から来る
+    // 部屋にいた物は、その場で小さくなって台に戻る。並んだ絵にいた物は、そこから大きくなる。ほかの物は、左右から来る
     const { arriving } = this;
-    const lead = things[at] ? this.rowActor(things[at]) : null;
-    const soft = arriving !== null && lead !== null && !this.calm.matches;
+    const lead = things[at] && !this.calm.matches ? this.rowActor(things[at]) : null;
     this.arriving = null;
-    if (soft) {
+    if (lead && arriving) {
       this.rowGap.set(5, true).set(1);
       this.rowTurn.set(near(arriving.yaw.x - lead.view.yaw), true).set(0);
-    }
-    this.stage.put(...things.map((thing) => this.rowActor(thing)).filter((actor) => actor !== null));
-    this.look(!soft);
+    } else if (lead && from) {
+      this.rowGap.set(2.4, true).set(1);
+      this.stage.frame({ cx: from.left + from.width / 2, cy: from.top + from.height / 2, s: from.width, ...lead.framing() }, true);
+    } else if (this.nook.moving) this.rowGap.set(0.7, true).set(1);
+    this.stage.put(...things.map((thing) => this.rowActor(thing)).filter((actor) => actor !== null), this.nook);
+    this.look(!(lead && (arriving ?? from)) && !this.nook.moving);
     void this.fill(things, at);
   }
 
@@ -775,10 +845,10 @@ export class Theatre implements Side {
   }
 
   private tickRow(dt: number): boolean {
-    const live = this.rowX.busy || this.rowGap.busy || this.rowTurn.busy;
-    this.rowX.step(dt);
-    this.rowGap.step(dt);
-    this.rowTurn.step(dt);
+    const springs = [this.rowX, this.rowGap, this.rowTurn, this.rowSquare];
+    const live = springs.some(({ busy }) => busy);
+    for (const spring of springs) spring.step(dt);
+    this.nook.pixel = this.stage.perPixel;
     const middle = this.along(this.rowX.x);
     this.line.forEach((thing, index) => {
       const actor = this.rowActor(thing);
@@ -786,8 +856,10 @@ export class Theatre implements Side {
       const x = (this.places[index] - middle) * this.rowGap.x;
       actor.group.position.x = x;
       actor.group.visible = Math.abs(x) < FAR;
-      // 真ん中を向く
-      if (this.view === 'find') actor.yaw.set(actor.view.yaw + clamp(x / 260, -0.6, 0.6) + (index === this.rowAt ? this.rowTurn.x : 0), true);
+      if (this.view !== 'find') return;
+      // 真ん中を向く。置く場所の箱がある時は、箱の向きにそろう
+      const yaw = actor.view.yaw + clamp(x / 260, -0.6, 0.6) + (index === this.rowAt ? this.rowTurn.x : 0);
+      actor.yaw.set(this.space ? yaw + (squared(actor.view.yaw, thing, this.space) - yaw) * this.rowSquare.x : yaw, true);
     });
     const at = clamp(Math.round(this.rowX.x), 0, this.line.length - 1);
     if (this.view === 'find' && at !== this.rowAt && this.line.length > 0) {
@@ -807,6 +879,8 @@ export class Theatre implements Side {
     const index = this.line.findIndex((thing) => this.rowActor(thing) === actor);
     if (index < 0) return;
     this.leaving = true;
+    this.nook.hold(null);
+    actor.yaw.set(actor.view.yaw);
     this.rowX.set(index);
     this.rowGap.set(5);
     this.after(0.9, () => {
@@ -819,6 +893,17 @@ export class Theatre implements Side {
   }
 
   // ---- 手
+
+  /** マウスのある方へ、物が少し振り向く。見る人が、首を動かしてのぞき込んだのと同じ。ふちと、光の映り込みが動く */
+  private readonly peek = (event: PointerEvent): void => {
+    if (event.pointerType !== 'mouse' || this.calm.matches || this.grab || this.scale || this.beside.to) return;
+    this.stage.side.set((1 - (event.clientX / window.innerWidth) * 2) * LEAN.side);
+    this.stage.up.set(((event.clientY / window.innerHeight) * 2 - 1) * LEAN.up);
+  };
+  private readonly unpeek = (): void => {
+    this.stage.side.set(0);
+    this.stage.up.set(0);
+  };
 
   private grabbed(): Actor | null {
     if (this.view === 'home') return this.ideaActor();
@@ -997,7 +1082,7 @@ export class Theatre implements Side {
       const actor = this.ideaActor();
       if (actor) actor.yaw.to += dt * 0.3;
     }
-    if (this.view === 'find' || this.leaving) live = this.tickRow(dt) || live;
+    if ((this.view === 'find' && !this.tiled) || this.leaving) live = this.tickRow(dt) || live;
     if (this.view === 'room' && this.thing) {
       const actor = this.actorOf(this.thing);
       const { box, stage } = this;

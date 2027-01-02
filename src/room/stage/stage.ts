@@ -24,8 +24,33 @@ const WATCH = 1000;
 const AWAY = 3000;
 /** いちばん粗い所 */
 const COARSEST = 0.35;
+/** 大きい絵を撮る時だけ、ここまで細かく描く（画面の 1px に、点がいくつか） */
+const FINEST = 3.2;
 /** まわりの明るさ、左上の光、うしろからの月明かり。昼と夜 */
 const LIGHT = { around: [0.98, 0.05], key: [0.55, 0], moon: [0, 0.9] } as const;
+
+/** 撮った絵の、ふちの消え方：真ん中から辺までを 1 とした遠さと、残る濃さ。物は、この内側に収まる */
+const FADE = [[0.72, 1], [0.8, 0.84], [0.86, 0.5], [0.92, 0.16], [1, 0]] as const;
+
+/** 影や明かりの輪が、四角く切れて見えないように、まわりを丸くにじませて消す */
+function feather(pen: CanvasRenderingContext2D, side: number): void {
+  const half = side / 2;
+  const fade = pen.createRadialGradient(half, half, 0, half, half, half);
+  for (const [far, ink] of FADE) fade.addColorStop(far, `rgb(0 0 0 / ${ink})`);
+  pen.globalCompositeOperation = 'destination-in';
+  pen.fillStyle = fade;
+  pen.fillRect(0, 0, side, side);
+}
+
+/** 絵の撮り方 */
+interface Shot {
+  /** 影の濃さ */
+  shade?: number;
+  /** 夜の深さ */
+  night?: number;
+  /** ふつうより、上から見る分（度） */
+  up?: number;
+}
 
 /** 画面のどこに、どの大きさで、どう写すか */
 export interface Framing {
@@ -68,6 +93,9 @@ export class Stage {
   readonly night = new Spring(0, 16, 8);
   /** 一覧の絵を撮る時の、夜の深さ */
   still = 0;
+  /** 見る人の頭が、横と上へ動いた分（度） */
+  readonly side = new Spring(0, 42, 13);
+  readonly up = new Spring(0, 42, 13);
 
   private readonly cam = new PerspectiveCamera(FOV, 1, 20, 3000);
   private readonly scene = new Scene();
@@ -174,9 +202,11 @@ export class Stage {
     });
   }
 
-  /** その物だけを、正方形の絵にする（一覧の絵）。shade は影の濃さ */
-  snap(actor: Actor, pixels: number, shade = 1): HTMLCanvasElement {
+  /** その物だけを、正方形の絵にする */
+  snap(actor: Actor, pixels: number, { shade = 1, night = this.still, up = 0 }: Shot = {}): HTMLCanvasElement {
     const kept = KEYS.map((key) => this.lens[key].x);
+    const head = [this.side.x, this.up.x] as const;
+    this.side.x = this.up.x = 0;
     const seen = [...this.actors].map((other) => [other, other.group.visible] as const);
     const guest = !this.actors.has(actor);
     if (guest) this.scene.add(actor.group);
@@ -184,22 +214,31 @@ export class Stage {
     actor.group.visible = true;
     const x = actor.group.position.x;
     actor.group.position.x = 0;
-    const ratio = this.renderer.getPixelRatio();
-    const side = Math.min(this.width, this.height, pixels / ratio);
+    const usual = this.renderer.getPixelRatio();
+    const room = Math.min(this.width, this.height);
+    const ratio = Math.max(usual, Math.min(FINEST, pixels / room));
+    if (ratio > usual) this.size(ratio);
+    const side = Math.min(room, pixels / ratio);
     const { el, span, at } = actor.framing();
-    const shot: Required<Framing> = { cx: side / 2, cy: side / 2, s: side, el, span, at };
+    const shot: Required<Framing> = { cx: side / 2, cy: side / 2, s: side, el: el + up, span, at };
     for (const key of KEYS) this.lens[key].x = shot[key];
     this.shadow.strength = shade;
-    this.lit(this.still);
+    this.lit(night);
     this.draw();
     this.lit(this.night.x);
     const picture = document.createElement('canvas');
     picture.width = pixels;
     picture.height = pixels;
-    picture.getContext('2d')?.drawImage(this.canvas, 0, 0, side * ratio, side * ratio, 0, 0, pixels, pixels);
+    const pen = picture.getContext('2d');
+    if (pen) {
+      pen.drawImage(this.canvas, 0, 0, side * ratio, side * ratio, 0, 0, pixels, pixels);
+      feather(pen, pixels);
+    }
+    if (ratio > usual) this.size(usual);
     KEYS.forEach((key, index) => {
       this.lens[key].x = kept[index];
     });
+    [this.side.x, this.up.x] = head;
     actor.group.position.x = x;
     if (guest) this.scene.remove(actor.group);
     for (const [other, visible] of seen) other.group.visible = visible;
@@ -225,8 +264,11 @@ export class Stage {
       if (this.lens[key].busy) live = true;
       this.lens[key].step(dt);
     }
-    if (this.night.busy) live = true;
-    this.lit(this.night.step(dt));
+    for (const spring of [this.night, this.side, this.up]) {
+      if (spring.busy) live = true;
+      spring.step(dt);
+    }
+    this.lit(this.night.x);
     for (const actor of this.actors) {
       actor.night = this.night.x;
       if (actor.update(dt, this.time)) live = true;
@@ -276,16 +318,22 @@ export class Stage {
   private sharpen(): void {
     const { width, height } = this;
     const dense = Math.max(window.devicePixelRatio || 1, Math.min(2, Math.sqrt(MAX_PIXELS / (width * height))));
-    this.renderer.setPixelRatio(Math.min(2.5, dense) * this.fine);
-    this.renderer.setSize(width, height, false);
+    this.size(Math.min(2.5, dense) * this.fine);
     this.dirty = true;
+  }
+
+  private size(ratio: number): void {
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(this.width, this.height, false);
   }
 
   private aim(): void {
     const { el, span, at, s, cx, cy } = this.lens;
-    const angle = (el.x * Math.PI) / 180;
+    const angle = ((el.x + this.up.x) * Math.PI) / 180;
+    const turn = (this.side.x * Math.PI) / 180;
     const distance = span.x / 2 / Math.tan((FOV * Math.PI) / 360);
-    this.cam.position.set(0, at.x + Math.sin(angle) * distance, Math.cos(angle) * distance);
+    const flat = Math.cos(angle) * distance;
+    this.cam.position.set(Math.sin(turn) * flat, at.x + Math.sin(angle) * distance, Math.cos(turn) * flat);
     this.cam.lookAt(0, at.x, 0);
     this.cam.updateMatrixWorld();
     this.cam.near = Math.max(10, distance - 400);

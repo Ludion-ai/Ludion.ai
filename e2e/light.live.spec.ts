@@ -79,6 +79,8 @@ test('消している人には、はじめの1枚から暗い（JS が届く前�
   await page.route('**/assets/*.js', (route) => route.abort());
   await page.goto('/');
   await expect(night(page)).toBeAttached();
+  // ブラウザの枠の色も
+  await expect(edge(page)).toHaveAttribute('content', '#000000');
   expect(await ground(page)).toBe(BLACK);
 });
 

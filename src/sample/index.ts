@@ -368,6 +368,7 @@ export class Sample implements Source, Kit {
       line: kind.line,
       maker: kind.maker,
       price: yen(kind.price),
+      yen: kind.price,
       phase: 'shown',
       shape: kind.shape,
       size: kind.size,

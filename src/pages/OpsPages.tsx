@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Icon } from '../components/room/icons';
 import type { ProductDraft } from '../data/pages';
@@ -8,7 +8,7 @@ import { useResetTitle } from '../hooks/useResetTitle';
 import { fetchAllProducts, saveProduct } from '../lib/products';
 import { NotFound } from './NotFound';
 
-const WHITE_BUTTON = 'inline-flex h-11 items-center justify-center rounded-control border border-site-line-2 bg-site-bg px-4 text-body font-semibold text-site-fg hover:bg-site-hover';
+const WHITE_BUTTON = 'inline-flex h-11 shrink-0 items-center whitespace-nowrap justify-center rounded-control border border-site-line-2 bg-site-bg px-4 text-body font-semibold text-site-fg hover:bg-site-hover';
 const FIELD = 'mt-1 w-full rounded-control border border-transparent bg-site-field px-3 text-input text-site-fg focus-visible:border-site-primary';
 const LABEL = 'block text-small font-semibold text-site-fg';
 
@@ -68,6 +68,19 @@ const toForm = (product: ProductDraft): FormState => ({
 
 /** 欄の数字。空は null、整数でなければ NaN（Worker が 400 で落とす）。 */
 const numberOf = (text: string): number | null => (text.trim() === '' ? null : /^[0-9]+$/.test(text.trim()) ? Number(text.trim()) : Number.NaN);
+
+/** 押すとひらく行。ふだん使わない欄を、しまっておく */
+function Fold({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <details className="room-fold">
+      <summary className="room-row">
+        <span>{label}</span>
+        <Icon name="next" />
+      </summary>
+      {children}
+    </details>
+  );
+}
 
 function ProductForm({ product, isNew, onSaved }: { product: ProductDraft; isNew: boolean; onSaved: () => void }) {
   const text = useCopy().ops.form;
@@ -138,10 +151,14 @@ function ProductForm({ product, isNew, onSaved }: { product: ProductDraft; isNew
       {input('tagline', text.tagline)}
       {input('body', text.body, { rows: 5 })}
       {input('price', text.price, { numeric: true })}
-      {input('nameEn', text.nameEn)}
-      {input('taglineEn', text.taglineEn)}
-      {input('bodyEn', text.bodyEn, { rows: 5 })}
       {input('sort', text.sort, { numeric: true })}
+      <Fold label={text.english}>
+        <div className="flex flex-col gap-4 pt-1 pb-5">
+          {input('nameEn', text.nameEn)}
+          {input('taglineEn', text.taglineEn)}
+          {input('bodyEn', text.bodyEn, { rows: 5 })}
+        </div>
+      </Fold>
       <label className="flex h-11 items-center gap-3 text-body font-semibold">
         <input type="checkbox" name="listed" checked={form.listed} onChange={(event) => set({ listed: event.target.checked })} className="size-5" />
         {text.listed}
@@ -186,7 +203,7 @@ export function ProductsAdminPage() {
       {state.status === 'ready' && (
         <>
           {state.products.length === 0 && <p className="py-10 text-center text-site-fg-2">{text.form.empty}</p>}
-          <ul className="mt-6 flex flex-col gap-3">
+          <ul className="mt-6 flex flex-col gap-3 empty:hidden">
             {state.products.map((product) => (
               <li key={product.id} data-product-row={product.id} className="rounded-control border border-site-line p-4">
                 <div className="flex items-center justify-between gap-3">
@@ -204,11 +221,10 @@ export function ProductsAdminPage() {
               </li>
             ))}
           </ul>
-          <section className="mt-10 border-t border-site-line pt-6">
-            <h2 className="text-subhead font-semibold">{text.form.add}</h2>
-            {/* 置いたら、空の欄に戻す（一覧の数が変わると作り直す） */}
-            <ProductForm key={state.products.length} product={EMPTY} isNew onSaved={load} />
-          </section>
+          {/* 置いたら、空の欄に戻して、しまう（一覧の数が変わると作り直す） */}
+          <Fold key={state.products.length} label={text.form.add}>
+            <ProductForm product={EMPTY} isNew onSaved={load} />
+          </Fold>
         </>
       )}
     </div>

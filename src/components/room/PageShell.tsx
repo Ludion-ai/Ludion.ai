@@ -38,7 +38,7 @@ export function PageShell() {
             {copy.siteInfo.privacy}
           </Link>
           <LanguageLink className="" />
-          {operator && (
+          {operator && !pathname.startsWith('/admin') && (
             <Link to="/admin" reloadDocument data-ops-link>
               {copy.ops.link}
             </Link>

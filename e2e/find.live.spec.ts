@@ -88,6 +88,50 @@ test('探し方：ひらがなとカタカナ、全角と半角を、同じ字�
   await expect(found(page)).toHaveText(text.find.none);
 });
 
+test('置く場所の広さで探す：本当の寸法で、そこに置ける物だけが残る。数の途中では、ちらつかない。広さだけでは、作る物が決まらないので、作るボタンは出さない', async ({ page }) => {
+  const hint = page.locator('.room-hint');
+  await expect(hint).toHaveText(text.find.hints[0]);
+  await expect(hint).toHaveText(text.find.hints[1], { timeout: 8000 });
+  await spread(page).click();
+  const fitting = (width: number, depth: number, height: number) =>
+    MADE.filter(({ slug }) => {
+      const [w, d, h] = MADE_FACTS[slug].outer;
+      return h <= height && ((w <= width && d <= depth) || (d <= width && w <= depth));
+    }).map(({ slug }) => name(slug));
+  const shown = async () => (await tiles(page).locator('span').allTextContents()).map((one) => one.trim());
+  for (const [words, size] of [
+    [text.find.hints[1], [50, 50, 50]],
+    ['6.5cm', [65, 65, 65]],
+    ['5×7cm', [50, 70, Infinity]],
+    ['高さ1.5センチ', [Infinity, Infinity, 15]],
+  ] as const) {
+    const expected = fitting(size[0], size[1], size[2]);
+    expect(expected.length, words).toBeGreaterThan(0);
+    expect(expected.length, words).toBeLessThan(MADE.length);
+    await bar(page).fill(words);
+    await expect.poll(shown, { message: words }).toEqual(expected);
+  }
+  // 名前といっしょにも使える
+  await bar(page).fill('10cm のランプ');
+  await expect.poll(shown).toEqual([name('lamp')]);
+
+  // 「5」から「5cm」までの間に、「5」だけで探さない
+  await bar(page).fill('');
+  await expect(tiles(page)).toHaveCount(MADE.length);
+  await bar(page).pressSequentially('2', { delay: 20 });
+  await page.waitForTimeout(250);
+  await expect(tiles(page)).toHaveCount(MADE.length);
+  await bar(page).pressSequentially('mm', { delay: 20 });
+  await expect(tiles(page)).toHaveCount(0);
+  await expect(found(page)).toHaveText(text.find.none);
+  await expect(page.getByRole('button', { name: text.find.make })).toHaveCount(0);
+  // 送っても、名前のない物は頼まない
+  await bar(page).press('Enter');
+  await expect(page).toHaveURL('/made');
+  await bar(page).fill(mark('2mm の茶わん'));
+  await expect(page.getByRole('button', { name: text.find.make })).toBeVisible();
+});
+
 for (const { width, height } of WIDTHS) {
   test(`幅${width}：並べた画面も、axe の serious と critical が 0、横へのはみ出しが 0。キーボードだけで、始めから終わりまでたどれる`, async ({ page }) => {
     await page.setViewportSize({ width, height });

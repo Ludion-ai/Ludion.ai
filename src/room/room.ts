@@ -5,6 +5,7 @@ import type { Act, Idea, Lines, Phase, Reply, Say, Shape, Thing } from './thing'
 import { feel } from './feel';
 import { Library } from './library';
 import { RulerControl } from './ruler';
+import { fits, isHalf, plain, read, type Search, type Space } from './search';
 
 export type ViewName = 'home' | 'mine' | 'find' | 'room';
 /** 部屋への入り方。say：言った直後。flow：部屋の中で進んだ。soft：台の上から、そのまま。jump：途中から */
@@ -36,6 +37,8 @@ export interface Screen {
   found: Thing | null;
   /** 見つける：探したが、なかった */
   none: boolean;
+  /** 見つける：探している物の名前を言ったか（広さや額だけでは、作る物が決まらない） */
+  named: boolean;
   /** 見つける：棚に出ている物（探している時は、合う物だけ） */
   shown: readonly Thing[];
   /** 見つける：1つずつでなく、並べて見ているか */
@@ -46,17 +49,22 @@ export interface Screen {
   life: boolean;
   /** 部屋を暗くしているか */
   night: boolean;
+  /** 立体を出しているか（まだ読んでいない時と、出せない端末では false） */
+  staged: boolean;
 }
 
-/** 探す時に比べる形。全角と半角、大文字と小文字、ひらがなとカタカナを、同じ字と見る */
-const plain = (text: string): string =>
-  text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[ぁ-ゖ]/g, (letter) => String.fromCharCode(letter.charCodeAt(0) + 0x60));
+/** 探している物か。大きさの分からない物（形のない商品）は、置けるとは言わない */
+function suits(thing: Thing, query: string, { words, space, yen }: Search): boolean {
+  const text = plain(`${thing.name} ${thing.words} ${thing.line ?? ''} ${thing.maker ?? ''}`);
+  // 「5cm の時計」という名前の物は、そのまま言えば見つかる
+  if (words.length > 0 && text.includes(plain(query))) return true;
+  if (space && !(thing.shape && fits(thing.size, space))) return false;
+  if (yen !== null && !(thing.yen !== undefined && thing.yen <= yen)) return false;
+  return words.every((word) => text.includes(word)) || [query, plain(query)].some((said) => thing.host.means?.(thing, said));
+}
 
 const QUIET: Lines = { big: '', sub: '' };
-export const START: Screen = { view: 'home', thing: null, phase: null, lines: QUIET, live: false, said: false, act: null, say: null, hint: 0, idea: '', fly: null, sheet: null, news: null, found: null, none: false, shown: [], wall: false, missing: false, life: false, night: false };
+export const START: Screen = { view: 'home', thing: null, phase: null, lines: QUIET, live: false, said: false, act: null, say: null, hint: 0, idea: '', fly: null, sheet: null, news: null, found: null, none: false, named: false, shown: [], wall: false, missing: false, life: false, night: false, staged: false };
 
 /** 立体の側（theatre.ts）。まだ読んでいない時と、出せない端末では、ない */
 export interface Theatre {
@@ -73,18 +81,18 @@ export interface Theatre {
   react: (thing: Thing, reply: Reply) => void;
   /** 大きさのつまみの値を、形に当てる */
   fit: (thing: Thing, value: number) => void;
-  /** 台に並べる。from は、真ん中の物が、並んだ絵にいた時の、その場所 */
-  row: (things: readonly Thing[], at: number, from?: Rect | null) => void;
+  /** 台に並べる。from は、真ん中の物が、並んだ絵にいた時の、その場所。space は、探している置き場所の広さ */
+  row: (things: readonly Thing[], at: number, from: Rect | null, space: Space | null) => void;
   pick: (index: number) => void;
   /** 台の真ん中の物が、並んだ絵の中の、自分の所へ飛んでいく */
   spread: (found: Thing | null) => void;
   openLid: () => void;
   /** 一覧の絵を、描き直す */
   repaint: () => void;
-  /** その物の、できあがった姿を1枚描く（買う紙、出す紙） */
-  portrait: (thing: Thing, canvas: HTMLCanvasElement) => void;
-  /** 今の向きと、ひらき方と、部屋の明かりのまま、1枚撮る（人に見せる絵） */
-  shoot: (thing: Thing, canvas: HTMLCanvasElement, pixels: number) => void;
+  /** その物の、できあがった姿を1枚描く（買う紙、出す紙）。形がまだなら、来てから描く */
+  portrait: (thing: Thing, canvas: HTMLCanvasElement) => Promise<void>;
+  /** 今の向きと、ひらき方と、部屋の明かりのまま、1枚撮る（人に見せる絵）。形を読めなければ、撮らない */
+  shoot: (thing: Thing, canvas: HTMLCanvasElement, pixels: number) => Promise<void>;
   /** 実物の大きさで見せる（PC では、カードを横に置く） */
   life: (on: boolean) => void;
   night: (on: boolean) => void;
@@ -114,6 +122,8 @@ interface Timer {
 const IDEA_STAYS = 4.8;
 const IDEA_GONE = 0.45;
 const HINT_STAYS = 4;
+/** 探す欄で、単位のまだない数の、続きを待つ秒 */
+const HALF_WAITS = 0.7;
 const NEWS_STAYS = 6.5;
 
 const isCalm = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -147,6 +157,7 @@ export class Room {
   private wait = 0;
   private gone = false;
   private query = '';
+  private space: Space | null = null;
   /** 見つけるを、並べて見るか。部屋へ行って戻っても、そのまま */
   private wall = false;
   private seeking = '';
@@ -194,9 +205,10 @@ export class Room {
     else if (this.current.view === 'find') this.openFind(this.current.found);
   }
 
-  /** 立体が、後から来た。今の画面の姿にする */
-  restage(): void {
-    const { theatre } = this;
+  /** 立体が、後から来た、いなくなった。来た時は、今の画面の姿にする */
+  stand(theatre: Theatre | null): void {
+    this.theatre = theatre;
+    this.set({ staged: theatre !== null });
     const { view, thing, found } = this.current;
     if (!theatre) return;
     theatre.show(view, { view, thing: null });
@@ -223,7 +235,7 @@ export class Room {
     this.timers = [];
     this.ruler.stop();
     this.text = '';
-    this.set({ ...START, view, wall: view === 'find' && this.wall, news: current.news, fly: entry?.how === 'say' ? entry.from : null });
+    this.set({ ...START, staged: this.theatre !== null, view, wall: view === 'find' && this.wall, news: current.news, fly: entry?.how === 'say' ? entry.from : null });
     if (view === 'room') {
       this.seeking = path;
       const known = entry?.thing.path === path ? entry : null;
@@ -421,7 +433,16 @@ export class Room {
     this.text = text;
     const has = text.trim() !== '';
     if (this.current.view === 'home' && has !== had) this.theatre?.typed(has);
-    if (this.current.view === 'find') this.filter(text.trim(), drafting);
+    if (this.current.view !== 'find') return;
+    // 「5」は「5cm」の途中かもしれないので、少し待つ。続きが来なければ、そのまま探す
+    if (isHalf(text)) this.after(HALF_WAITS, () => void (isHalf(this.text) && this.settle()), 'half');
+    else this.filter(text.trim(), drafting);
+  }
+
+  /** 書いてある言葉で、今すぐ探す */
+  settle(): Screen {
+    this.filter(this.text.trim());
+    return this.current;
   }
 
   attend(on: boolean): void {
@@ -520,10 +541,11 @@ export class Room {
 
   private openFind(back: Thing | null): void {
     this.query = '';
+    this.space = null;
     const shown = this.kit?.market() ?? [];
     const at = Math.max(0, back ? shown.findIndex(({ shape, path }) => path === back.path || (shape && shape.key === back.shape?.key)) : Math.min(1, shown.length - 1));
     const found = shown[at] ?? null;
-    this.set({ shown, found, none: false });
+    this.set({ shown, found, none: false, named: false });
     this.line(found);
     // 棚が来る前に書いた言葉と、棚が替わる前の言葉で、もう一度絞る
     this.filter(this.text.trim());
@@ -533,7 +555,7 @@ export class Room {
   private line(found: Thing | null, from: Rect | null = null): void {
     const { shown, wall } = this.current;
     if (wall) this.theatre?.repaint();
-    else this.theatre?.row(shown, found ? shown.indexOf(found) : 0, from);
+    else this.theatre?.row(shown, found ? shown.indexOf(found) : 0, from, this.space);
   }
 
   /** 並べて見る、1つずつに戻す */
@@ -555,17 +577,14 @@ export class Room {
 
   private filter(query: string, drafting = false): void {
     if (query === this.query) return;
-    const words = plain(query).split(/\s+/).filter(Boolean);
-    const all = this.kit?.market() ?? [];
-    const shown = all.filter((thing) => {
-      const text = plain(`${thing.name} ${thing.words} ${thing.line ?? ''} ${thing.maker ?? ''}`);
-      return words.every((word) => text.includes(word)) || [query, plain(query)].some((said) => thing.host.means?.(thing, said));
-    });
+    const search = read(query);
+    const shown = (this.kit?.market() ?? []).filter((thing) => suits(thing, query, search));
     // 変換の途中の字では、「ない」と言わない
     if (drafting && shown.length === 0) return;
     this.query = query;
+    this.space = search.space;
     const found = shown[0] ?? null;
-    this.set({ shown, found, none: this.kit !== null && !found });
+    this.set({ shown, found, none: this.kit !== null && !found, named: search.words.length > 0 });
     this.line(found);
   }
 

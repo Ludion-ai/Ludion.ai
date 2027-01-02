@@ -272,11 +272,15 @@ test.describe('運営', () => {
     // 見本は出さず、本当に置いた物だけを見る
     await page.addInitScript(() => localStorage.setItem('ld-show-samples', '0'));
     await page.goto('/admin/products');
+    // ふだん使わない欄は、しまってある
     const form = page.locator('[data-product-form="new"]');
+    await expect(form).toBeHidden();
+    await page.getByText(text.add, { exact: true }).click();
     await form.getByLabel(text.id).fill(id);
     await form.getByLabel(text.name, { exact: true }).fill(name);
     await form.getByLabel(text.tagline, { exact: true }).fill('机の上で時を知る');
     await form.getByLabel(text.price).fill('6200');
+    await form.getByText(text.english, { exact: true }).click();
     await form.getByLabel(text.nameEn).fill('A clock placed from the page');
     await form.getByRole('checkbox', { name: text.listed }).check();
     await form.getByRole('button', { name: text.save }).click();

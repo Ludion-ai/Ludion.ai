@@ -9,9 +9,23 @@ import { useScreen } from './useRoom';
 
 /** 続けて送ったと見なす間（ミリ秒） */
 const AGAIN = 700;
+/** 見つけるの例を、1つずつ見せておく間（ミリ秒） */
+const HINT_STAYS = 4000;
 
 /** 手を置いたまま書き始められるか（ほかの欄や紙を使っている時は、じゃましない） */
 const isIdle = (): boolean => !document.querySelector('dialog[open]') && (document.activeElement === document.body || document.activeElement === null);
+
+/** 例を、かわるがわる見せる。今、何番目か */
+function useTurn(on: boolean, count: number): number {
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    setTurn(0);
+    if (!on) return;
+    const clock = window.setInterval(() => setTurn((now) => (now + 1) % count), HINT_STAYS);
+    return () => window.clearInterval(clock);
+  }, [on, count]);
+  return turn;
+}
 
 /**
  * 言葉の欄。1つだけ。画面が変わっても、同じ欄が動く：作る（言う）、見つける（探す）、部屋（話しかける）。
@@ -31,10 +45,11 @@ export function SayBar({ view }: { view: ViewName }) {
   };
 
   const finding = view === 'find';
+  const turn = useTurn(finding && typed === '', text.find.hints.length);
   const on = view === 'home' || finding || (view === 'room' && screen.say !== null);
   const label = view === 'home' ? text.home.label : finding ? text.find.label : (screen.say?.label ?? '');
   const hints = screen.say?.hints ?? [];
-  const hint = view === 'home' ? screen.idea : finding ? text.find.hint : (hints[screen.hint % Math.max(1, hints.length)] ?? '');
+  const hint = view === 'home' ? screen.idea : finding ? text.find.hints[turn] : (hints[screen.hint % Math.max(1, hints.length)] ?? '');
 
   // 画面が変わったら、書きかけを持ち越さない
   useEffect(() => setTyped(''), [view, screen.thing]);
@@ -78,12 +93,13 @@ export function SayBar({ view }: { view: ViewName }) {
     const words = typed.trim();
     const rect = input.current?.getBoundingClientRect() ?? null;
     if (finding) {
+      const { wall, none, named, found } = room.settle();
       // 並べて見ている時は、絞った一覧を見せる。1つずつの時は、真ん中の物の部屋へ
-      if (screen.wall && !screen.none) input.current?.blur();
-      else if (screen.found) {
+      if (wall && !none) input.current?.blur();
+      else if (found) {
         input.current?.blur();
         room.visit();
-      } else if (words) room.say(words, rect);
+      } else if (named) room.say(words, rect);
       return;
     }
     // 2度押しや、押したままの Enter で、例まで続けて言わない

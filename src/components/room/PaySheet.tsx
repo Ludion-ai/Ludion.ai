@@ -10,7 +10,7 @@ import { wait } from './wait';
 
 /** 買う紙。物の絵、値段、届く日、押す所が1つ。 */
 export function PaySheet() {
-  const { thing, sheet } = useScreen();
+  const { thing, sheet, staged } = useScreen();
   const { close } = useCopy().room;
   const picture = useRef<HTMLCanvasElement>(null);
   const [bought, setBought] = useState(false);
@@ -26,8 +26,8 @@ export function PaySheet() {
   }, [open, thing]);
 
   useEffect(() => {
-    if (open && paper && picture.current) room.theatre?.portrait(paper.thing, picture.current);
-  }, [open, paper]);
+    if (open && paper && picture.current) void room.theatre?.portrait(paper.thing, picture.current);
+  }, [open, paper, staged]);
 
   const buy = async () => {
     if (!paper || bought) return;

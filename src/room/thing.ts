@@ -186,8 +186,9 @@ export interface Thing {
   line?: string;
   /** 作った人 */
   maker?: string;
-  /** 値段（そのまま出す字） */
+  /** 値段（そのまま出す字）と、その額（円。探す時に比べる） */
   price?: string;
+  yen?: number;
   phase: Phase;
   /** 今の段に入ってからの秒 */
   since: number;

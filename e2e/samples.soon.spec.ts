@@ -164,13 +164,19 @@ test('だれかが買うと、ほかの画面にいても知らせが来る。�
   expect(sent).toEqual([]);
 });
 
-test('見つける：名前にない言いかえでも見つかる。並べて見る時は、値段が付く', async ({ page }) => {
+test('見つける：名前にない言いかえでも、払える額でも見つかる。並べて見る時は、値段が付く', async ({ page }) => {
   await page.goto('/made');
   await expect(found(page)).toHaveText(box.name);
   for (const words of ['照明', 'らいと']) {
     await bar(page).fill(words);
     await expect(found(page), words).toHaveText(lamp.name);
   }
+  await bar(page).fill(`${box.price - 1}円まで`);
+  await expect(found(page)).not.toHaveText(box.name);
+  await bar(page).fill(`${box.price}円の${box.name}`);
+  await expect(found(page)).toHaveText(box.name);
+  await bar(page).fill('1円');
+  await expect(found(page)).toHaveText(text.find.none);
   await bar(page).fill('');
   await page.getByRole('button', { name: text.find.spread }).click();
   await expect(page.locator('.room-tile', { hasText: box.name })).toContainText(yen(box.price));

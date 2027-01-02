@@ -13,7 +13,7 @@ import { room } from '../../room/room';
 export function FindView() {
   const text = useCopy().room;
   const page = usePageData();
-  const { found, none, shown, wall } = useScreen();
+  const { found, none, named, shown, wall } = useScreen();
   const products = page?.kind === 'room' ? page.products : [];
   return (
     <section className="room-find">
@@ -57,7 +57,8 @@ export function FindView() {
             </button>
           </div>
         ) : (
-          none && (
+          none &&
+          named && (
             <button type="button" className="room-key" onClick={() => room.onTake?.()}>
               {text.find.make}
             </button>

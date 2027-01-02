@@ -88,6 +88,6 @@ export class Catalog implements Source {
       state: () => tagline ?? '',
       facts: () => ({ rows: cost ? [[text.shown.price, cost]] : [], notes: body ? [{ title: text.shown.about, text: body }] : [] }),
     };
-    return makeThing({ path: `/products/${id}`, words: text.shown.want(name), title: '', name, line: tagline ?? undefined, price: cost, phase: 'shown', size: PRODUCT_BOX, host });
+    return makeThing({ path: `/products/${id}`, words: text.shown.want(name), title: '', name, line: tagline ?? undefined, price: cost, yen: price ?? undefined, phase: 'shown', size: PRODUCT_BOX, host });
   }
 }

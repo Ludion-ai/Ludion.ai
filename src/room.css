@@ -296,9 +296,22 @@
   --side: min(106vw, 50dvh);
 }
 
+/* 見つける：物は、探す欄（下のふちが --bar）から、名前まで（下の文は --found から上に --found-h）の間に立つ。--front は、物の手前のふち */
+.room {
+  --bar: calc(126px + var(--above));
+  --found: calc(104px + var(--below));
+  --found-h: 151px;
+}
+
 [data-view='find'] .room-spot {
-  --y: calc(40dvh + 14px);
+  --roof: calc(var(--bar) + 12px);
+  --floor: calc(100dvh - var(--found) - var(--found-h) - 14px);
+  --mid: calc(40dvh + 14px);
   --side: min(102vw, 58dvh);
+  --front: 0.36;
+  --y: min(var(--mid), var(--floor) - var(--side) * var(--front));
+  /* 四角のうち、欄と文にかかる分（room/theatre.ts が読む） */
+  padding: max(0px, var(--roof) - var(--y) + var(--side) / 2) 0 max(0px, var(--y) + var(--side) / 2 - var(--floor));
 }
 
 [data-view='room'] .room-spot {
@@ -547,7 +560,7 @@
 }
 
 [data-view='find'] .room-say {
-  --say-y: calc(72px + var(--above));
+  --say-y: calc(var(--bar) - var(--say-h));
 }
 
 .room-say[inert] {
@@ -726,7 +739,6 @@
 .room-big {
   min-height: 1.16em;
   font-size: min(34px, 9vw);
-  font-variant-numeric: tabular-nums;
 }
 
 .room-sub {
@@ -735,6 +747,10 @@
   font-size: min(17px, 4.75vw);
   color: var(--ink-2);
   text-wrap: balance;
+}
+
+/* つまみを動かす間、数の幅で、字が左右にゆれないように（ふだんの文では、- の間が広くなるので使わない） */
+.room[data-act~='ruler'] :is(.room-big, .room-sub) {
   font-variant-numeric: tabular-nums;
 }
 
@@ -1060,7 +1076,7 @@
 
 .room-found {
   position: fixed;
-  inset: auto 0 calc(104px + var(--below));
+  inset: auto 0 var(--found);
   padding: 0 var(--edge);
   text-align: center;
   pointer-events: none;
@@ -1075,6 +1091,14 @@
   min-height: 1.45em;
   margin-top: 6px;
   color: var(--ink-2);
+}
+
+/* 長い名前は、2行で止める（全部は、物の部屋で読める） */
+.room-found :is(h2, h2 + p) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .room-found .room-maker {
@@ -1131,6 +1155,11 @@
 .room-found > .room-key {
   margin-top: 18px;
   pointer-events: auto;
+}
+
+/* 押す所がない時も、文は同じ高さに */
+.room-found > p:last-child {
+  margin-bottom: 68px;
 }
 
 /* ---- 知らせ ---- */
@@ -1622,11 +1651,11 @@
   text-align: left;
 }
 
-:is(a, button).room-row {
+:is(a, button, summary).room-row {
   transition: opacity 0.2s;
 }
 
-:is(a, button).room-row:active {
+:is(a, button, summary).room-row:active {
   opacity: 0.45;
 }
 
@@ -1970,8 +1999,27 @@
   gap: 8px min(22px, 3.6vw);
 }
 
-.room-page nav:has(> .room-row) {
+.room-page nav:has(> .room-row),
+.room-fold {
   border-bottom: 0.5px solid var(--line);
+}
+
+/* 押すとひらく行 */
+.room-fold > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.room-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.room-fold > summary > svg {
+  transition: transform 0.3s var(--ease);
+}
+
+.room-fold[open] > summary > svg {
+  transform: rotate(90deg);
 }
 
 /* ---- ふつうの部品：ページと、自分の紙 ---- */
@@ -2068,14 +2116,11 @@ button.room-only-read:focus-visible {
   .room {
     --title-y: 50dvh;
     --words: 276px;
+    --found: calc(88px + var(--below));
   }
 
   .room[data-act='ruler key'] {
     --words: 322px;
-  }
-
-  .room-found {
-    bottom: calc(88px + var(--below));
   }
 }
 
@@ -2090,6 +2135,9 @@ button.room-only-read:focus-visible {
     --title-y: 55dvh;
     --title: clamp(32px, min(4.6vw, 9vh), 72px);
     --title-gap: 40px;
+    --bar: 72px;
+    --found: 7dvh;
+    --found-h: 170px;
   }
 
   .room-spot {
@@ -2097,8 +2145,10 @@ button.room-only-read:focus-visible {
   }
 
   [data-view='find'] .room-spot {
-    --y: 47dvh;
-    --side: 74dvh;
+    --roof: max(var(--bar) + 12px, 16dvh);
+    --mid: 47dvh;
+    --side: min(74dvh, 102vw);
+    --front: 0.31;
   }
 
   [data-view='room'] .room-spot {
@@ -2334,10 +2384,6 @@ button.room-only-read:focus-visible {
     top: 96px;
   }
 
-  .room-found {
-    bottom: 7dvh;
-  }
-
   .room-found h2 {
     font-size: 34px;
   }
@@ -2410,10 +2456,27 @@ button.room-only-read:focus-visible {
   }
 }
 
+/* 低い画面では、物に重ならないように、1行で止める */
+@media (max-height: 780px) {
+  .room-found h2 + p {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-height: 700px) {
+  .room-found :is(h2, h2 + p) {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
 /* 背の低いスマホ */
 @media (max-height: 600px) and (max-aspect-ratio: 5/4) {
   [data-view='find'] .room-spot {
-    --y: calc(38dvh + 10px);
+    --mid: calc(38dvh + 10px);
     --side: min(94vw, 50dvh);
   }
 }
@@ -2423,6 +2486,9 @@ button.room-only-read:focus-visible {
   .room {
     --title-y: 46dvh;
     --title-gap: 16px;
+    --bar: 62px;
+    --found: 16px;
+    --found-h: 128px;
   }
 
   [data-view='home'] .room-spot {
@@ -2448,7 +2514,7 @@ button.room-only-read:focus-visible {
   }
 
   [data-view='find'] .room-spot {
-    --y: 39dvh;
+    --mid: 39dvh;
     --side: 62dvh;
   }
 
@@ -2468,10 +2534,6 @@ button.room-only-read:focus-visible {
     top: 20px;
   }
 
-  .room-found {
-    bottom: 16px;
-  }
-
   .room-found h2 {
     font-size: 22px;
   }
@@ -2487,6 +2549,10 @@ button.room-only-read:focus-visible {
 
   .room-found .room-key {
     min-height: 44px;
+  }
+
+  .room-found > p:last-child {
+    margin-bottom: 54px;
   }
 
   .room-tiles {

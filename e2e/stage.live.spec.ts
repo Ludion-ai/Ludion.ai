@@ -9,7 +9,7 @@ import { copy } from '../src/copy';
 import { MADE_SLUGS, type MadeSlug } from '../src/made';
 import { MADE_FACTS } from '../src/made.data';
 import { keepLocal, signInAs } from './people';
-import { big, problemsOf, shapeFile, sub } from './room';
+import { bar, big, problemsOf, shapeFile, sub } from './room';
 import { runAxe } from './screen';
 import { Visitor } from './visitor';
 import { ask, clear, visitorOf } from './wants';
@@ -38,12 +38,12 @@ async function photo(page: Page, clip: { x: number; y: number; width: number; he
   }).toPass({ timeout: SLOW });
   return picture;
 }
-/** その四角の中で、白い地でない点の割合。描かれたかを見る */
-async function inked(page: Page, selector: string): Promise<number> {
-  const clip = await page.locator(selector).first().boundingBox();
+/** その四角（CSS の選び方か、画面の所）の中で、地の白（limit より明るい所）でない点の割合。描かれたかを見る */
+async function inked(page: Page, where: string | Parameters<typeof photo>[1], limit = 225): Promise<number> {
+  const clip = typeof where === 'string' ? await page.locator(where).first().boundingBox() : where;
   if (!clip) return 0;
   const picture = (await photo(page, clip)).toString('base64');
-  return page.evaluate(async (data) => {
+  return page.evaluate(async ([data, most]) => {
     const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
     const canvas = document.createElement('canvas');
     canvas.width = image.width;
@@ -52,9 +52,9 @@ async function inked(page: Page, selector: string): Promise<number> {
     pen.drawImage(image, 0, 0);
     const dots = pen.getImageData(0, 0, image.width, image.height).data;
     let count = 0;
-    for (let at = 0; at < dots.length; at += 4) if (Math.min(dots[at], dots[at + 1], dots[at + 2]) < 225) count += 1;
+    for (let at = 0; at < dots.length; at += 4) if (Math.min(dots[at], dots[at + 1], dots[at + 2]) < most) count += 1;
     return count / (dots.length / 4);
-  }, picture);
+  }, [picture, limit] as const);
 }
 /** その点のまわりの、明るさ（0〜255） */
 async function bright(page: Page, { x, y }: { x: number; y: number }): Promise<number> {
@@ -254,7 +254,8 @@ test.describe('描く', () => {
     const sheet = page.getByRole('dialog', { name: text.show.title });
     const open = async () => {
       await page.goto('/made/lamp');
-      await drawn(page, 'lamp');
+      // 夜は地も黒いので、物の所の明るさで待つ
+      await expect.poll(() => bright(page, OPEN), { timeout: SLOW }).toBeGreaterThan(70);
       await page.getByRole('button', { name: text.more }).click();
       await page.getByRole('button', { name: text.show.title }).click();
       const picture = sheet.getByRole('img', { name: text.show.picture(name) });
@@ -275,6 +276,32 @@ test.describe('描く', () => {
     const night = await open();
     expect(night.corner).toEqual([0, 0, 0]);
     for (const part of ['thing', 'words', 'note'] as const) expect(night[part], part).toBeGreaterThan(0.01);
+    expect(problems).toEqual([]);
+  });
+
+  test('立体を読み終わる前に くわしく を開いても、読み終われば 人に見せる が出て、物の写った絵になる', async ({ page }) => {
+    const { name } = text.made.items.lamp;
+    const problems = problemsOf(page);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/assets\/theatre-[^/]+\.js$/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto('/made/lamp');
+    await page.getByRole('button', { name: text.more }).click();
+    const facts = page.getByRole('dialog', { name: text.more });
+    await expect(facts).toBeVisible();
+    const show = facts.getByRole('button', { name: text.show.title });
+    await expect(show).toHaveCount(0);
+    release();
+    await expect(show).toBeVisible({ timeout: SLOW });
+    await show.click();
+    const picture = page.getByRole('dialog', { name: text.show.title }).getByRole('img', { name: text.show.picture(name) });
+    await expect(picture).toBeVisible({ timeout: SLOW });
+    expect((await posterOf(picture)).thing).toBeGreaterThan(0.01);
     expect(problems).toEqual([]);
   });
 
@@ -299,6 +326,48 @@ test.describe('描く', () => {
     await drawn(page, 'lamp');
     const still = await peek(4);
     expect((await peek(386)).equals(still)).toBe(true);
+    expect(problems).toEqual([]);
+  });
+
+  test('置く場所の広さを言うと、その広さの箱が立つ。入る物がなければ、空の箱だけが残る', async ({ page }) => {
+    const problems = problemsOf(page);
+    await page.goto('/made');
+    await drawn(page, '見つけるの真ん中の物');
+    await bar(page).fill('2cm');
+    await expect(page.locator('.room-found h2')).toHaveText(text.find.none);
+    // 細い線だけなので、点は少ない
+    await expect.poll(() => inked(page, '.room-spot'), { timeout: SLOW }).toBeLessThan(0.015);
+    await page.waitForTimeout(1500);
+    const small = await inked(page, '.room-spot');
+    expect(small).toBeGreaterThan(0.001);
+    await bar(page).fill('2.5cm');
+    await expect.poll(() => inked(page, '.room-spot'), { timeout: SLOW }).toBeGreaterThan(small * 1.1);
+    // 広い場所の箱は、全部が入るように引いて見せる
+    await bar(page).fill('5cm');
+    await drawn(page, '箱の中の物');
+    expect(problems).toEqual([]);
+  });
+
+  test('低い画面でも、箱の線は、探す欄にも、名前の字にも重ならない', async ({ page }) => {
+    const problems = problemsOf(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const [width, height] of [
+      [360, 640],
+      [1280, 640],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/made');
+      await drawn(page, '見つけるの真ん中の物');
+      for (const words of ['10cm', '20×15cm']) {
+        await bar(page).fill(words);
+        await expect(page.locator('.room-found h2')).not.toHaveText(text.find.none);
+        await drawn(page, `${words} の箱の中の物`);
+        const top = (await bar(page).locator('..').boundingBox())!;
+        const name = (await page.locator('.room-found h2').boundingBox())!;
+        // 影はうすいので、線の濃さだけを数える。字の上の空きは 8px で見る
+        for (const y of [top.y + top.height + 2, name.y - 8]) expect(await inked(page, { x: width * 0.2, y, width: width * 0.6, height: 6 }, 200), `${width}x${height} ${words} ${y}`).toBe(0);
+      }
+    }
     expect(problems).toEqual([]);
   });
 

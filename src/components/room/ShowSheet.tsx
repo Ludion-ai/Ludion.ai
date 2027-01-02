@@ -21,7 +21,8 @@ interface Picture {
 /** 今の向きと、ひらき方と、明かりのまま、1枚の絵にする */
 async function take(thing: Thing, note: string): Promise<Picture> {
   const canvas = document.createElement('canvas');
-  room.theatre?.shoot(thing, canvas, PIXELS);
+  if (!room.theatre) throw new Error('立体を出していない');
+  await room.theatre.shoot(thing, canvas, PIXELS);
   const look = getComputedStyle(document.querySelector('.room') ?? document.body);
   const blob = await poster(
     canvas,
